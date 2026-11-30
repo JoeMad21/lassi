@@ -1,0 +1,22 @@
+# sweep23 (task P17.74; the owner's window of 2026-11-30, OQ-133), rung p2sk0-host for Llama-3.3-70B: the
+# rung's sweep22 recipe for gemma4-31b, which this extends and whose comments hold, with Llama's model id and
+# sweep18's sampling for it (projects/lassi-demo/sweep18/llama33-70b/ttir-l0.yaml: the model's own
+# generation_config.json at v2026.4; not a reasoning model), and the cards as the loop's final test.
+# Every attempt builds with the pinned clang++-20 and runs on ttsim, a simulator, first; one whose ttsim run
+# passes the oracle is built once more and run once on the Wormhole cards, card 0 (visible_card 0), through the
+# sandboxed tt_silicon executor with tt-metal's device profiler on (device_profiler kernel, the Tracy build), its
+# outputs judged by the same oracle; a failure or a mismatch there comes back as a run correction within the one
+# cap of 8 (task P17.55, as sweep10-si). sandbox.mem_gb 32 is sweep10-si's. Exploratory; development items only.
+# An agent starts these only in the owner's window of 2026-11-30, the cards still in identity IOMMU domains
+# (OQ-132, OQ-133); OQ-127 stands for every other window: the owner starts card runs.
+extends: ../../sweep22/gemma4-31b/p2sk0-host.yaml
+model:
+  id: furiosa-ai/Llama-3.3-70B-Instruct-FP8-dynamic
+llm:
+  sampling:
+    temperature: 0.6
+    top_p: 0.9
+    max_tokens: 8192
+final_executor: {kind: tt_silicon, hugepages: private-per-run, reset_filter: true, device_profiler: kernel,
+                 visible_card: 0}
+sandbox: {mem_gb: 32}
