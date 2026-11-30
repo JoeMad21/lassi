@@ -1,0 +1,23 @@
+step	kind	suite	item	model	status	passed	exit_code	wall_s	kernel_ns	programs	cores	reference_cores	aiclk_mhz	self_reported	note
+1	cpp	tt-pairs-v0	loopback		ran	True	0	0.421							
+2	reference	tt-pairs-v0	loopback		ran	True	0	3.088	44291	1	1		1000	False	
+3	cpp	tt-par-v0	vecadd_multi_core		ran	True	0	0.368							
+4	reference	tt-par-v0	vecadd_multi_core		ran	True	0	3.392	351763	1	56		1000	False	
+5	cpp	tt-par-v0	vecadd_sharding		ran	True	0	0.419							
+6	reference	tt-par-v0	vecadd_sharding		ran	True	0	3.289	340926	1	56		1000	False	
+7	cpp	tt-par-v0	pad_multi_core		ran	True	0	0.469							
+8	reference	tt-par-v0	pad_multi_core		ran	True	0	6.515	441913	1	56		1000	False	
+9	cpp	tt-par-v0	matmul_multicore_reuse		ran	True	0	0.468							
+10	reference	tt-par-v0	matmul_multicore_reuse		ran	True	0	3.34	364181	1	56		1000	False	
+11	cpp	tt-par-v0	matmul_multicore_reuse_mcast		ran	True	0	0.519							
+12	reference	tt-par-v0	matmul_multicore_reuse_mcast		ran	True	0	3.491	440113	1	56		1000	False	
+13	cpp	tt-par-v0	row_sum		ran	True	0	0.419							
+14	reference	tt-par-v0	row_sum		ran	True	0	3.239	349977	1	56		1000	False	
+15	cpp	tt-par-v0	col_max		ran	True	0	0.521							
+16	reference	tt-par-v0	col_max		ran	True	0	3.188	370683	1	56		1000	False	
+17	cpp	tt-par-v0	transpose_2d		ran	True	0	0.469							
+18	reference	tt-par-v0	transpose_2d		ran	True	0	3.29	349029	1	56		1000	False	
+19	cpp	tt-par-v0	row_softmax		ran	True	0	0.469							
+20	reference	tt-par-v0	row_softmax		ran	True	0	3.642	405467	1	56		1000	False	
+21	cpp	tt-par-v0	col_scale		ran	True	0	0.469							
+22	reference	tt-par-v0	col_scale		ran	True	0	3.291	355437	1	56		1000	False	
