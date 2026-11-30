@@ -1657,3 +1657,17 @@ Options:
 - (c) Wait until the single-card results settle.
 Recommendation: (a), the spike first, since nothing multi-card can run until the abort is understood, and a two-chip mesh on one card tests multi-device code before any program spans cards.
 Answer:
+
+## OQ-135 Card Runs Of tt-par Translations That Ran Cleanly On ttsim With Wrong Output
+State: OPEN
+Kind: decision
+Blocks: P17.75 (card runs with profile.py --include-mismatch)
+Evidence: OQ-133 (the owner, in the working session of 2026-11-30 about 01:28 EST: "I need the Tracey results from all bare metal runs (even failed ones). Do not lie to me, do not fail to include metal."); the owner, the same session about 01:50 EST: "I cannot monitor, so don't pause testing to ask me a question. You'll have to make your own decisions."; read-only rx exec probes of sweep23's run trees at 02:16 and 02:28 EST (their ids were not kept; the window's run report gives the final counts from the pulled tables): by then no attempt had passed on ttsim, so none had reached the cards; OQ-078 and OQ-132 (every card in an identity IOMMU domain); plans/runs/tracy/list_ttpar.py and profile.py --include-mismatch (built, off by default)
+Question: Under sweep23's final-test design (OQ-133 (b)) an attempt reaches the cards only after it passes on ttsim, and in its first trials none did, so the window may end with no translation on the cards. The kit can now also run on card 0 every tt-par translation that ran to completion (S5) on ttsim with wrong output and computes on the device (--include-mismatch, its candidates from list_ttpar.py). That puts more model-written programs on cards in identity IOMMU domains, and a program with wrong output is the kind most likely to address memory wrongly, so the DMA exposure OQ-078 and OQ-132 describe grows beyond what OQ-132 (a) accepted (the ten references and translations that matched on ttsim); a hang would also quarantine the cards. The agent did not run it in the window of 2026-11-30, since the choice of exposure is the owner's (OQ-127, OQ-132). Should later windows run it?
+Options:
+- (a) Yes: every translation that ran cleanly on ttsim gets one card run with the device profiler, matched or not, accepting the larger DMA exposure and the hang risk.
+- (b) Matches only, as OQ-132 (a): card runs for exact matches on ttsim and the references.
+- (c) Wider still: also the simulator-gap attempts (programs ttsim cannot simulate), accepting more risk again.
+- (d) First move the cards into translating (DMA) IOMMU domains (OQ-078), then (a) or (c) without the host-memory exposure.
+Recommendation: (d), then (a): the device profiles of mismatched programs show where a model's program spends its time and how many cores it uses, and a translating IOMMU domain removes the host-memory risk that makes running them now the owner's choice. Until an answer, matches only.
+Answer:

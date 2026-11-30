@@ -184,17 +184,27 @@ def files_digest(files: Mapping[str, str]) -> str:
     return hashlib.sha1(json.dumps(dict(files), sort_keys=True).encode()).hexdigest()[:10]
 
 
-def candidate_files(trial: Mapping[str, Any], expected: str) -> dict[str, str]:
-    """Return the final attempt's files of a saved trial; CandidateError unless it is the row's exact match."""
+def ttsim_alignment(trial: Mapping[str, Any]) -> float | None:
+    """Return the final attempt's alignment on ttsim (a float, or a mapping's mean), or None when it has none."""
+    attempts = trial.get("attempts") or []
+    alignment = attempts[-1].get("alignment") if attempts else None
+    return alignment.get("mean") if isinstance(alignment, Mapping) else alignment
+
+
+def candidate_files(trial: Mapping[str, Any], expected: str, allow_mismatch: bool = False) -> dict[str, str]:
+    """Return the final attempt's files of a saved trial; CandidateError unless it is the row's exact match.
+
+    With allow_mismatch (--include-mismatch, task P17.75), a final attempt that ran to S5 on ttsim with any
+    alignment is accepted: the stage, the host-compute guard, and the files digest are still checked.
+    """
     attempts = trial.get("attempts") or []
     if not attempts:
         raise CandidateError("the trial holds no attempt")
     last = attempts[-1]
     if last.get("stage_reached") != "S5":
         raise CandidateError(f"its final attempt reached {last.get('stage_reached')!r}, not S5")
-    alignment = last.get("alignment")
-    mean = alignment.get("mean") if isinstance(alignment, Mapping) else alignment
-    if mean != 1.0:
+    mean = ttsim_alignment(trial)
+    if mean != 1.0 and not allow_mismatch:
         raise CandidateError(f"its final attempt's alignment is {mean!r}, not 1.0")
     if (last.get("guards") or {}).get("host_compute") is True:
         raise CandidateError("its final attempt computes on the host (the host-compute guard is True)")
@@ -235,8 +245,12 @@ def plan_steps(candidates: Sequence[Candidate], has_tt_reference: Callable[[str,
 class World(Protocol):
     """What run_steps needs from the host: programs, builds, inputs, runs, the oracle, and the quarantine check."""
 
-    def program(self, step: Step) -> tuple[str, dict[str, str], dict[str, str]]:
+    def program(self, step: Step, *, allow_mismatch: bool = False) -> tuple[str, dict[str, str], dict[str, str]]:
         """Return the step's language, files, and harness files; CandidateError for a bad translation."""
+        ...
+
+    def trial(self, step: Step) -> Mapping[str, Any]:
+        """Return a candidate step's saved trial record."""
         ...
 
     def build(self, language: str, files: Mapping[str, str], harness: Mapping[str, str], workdir: Path) -> Path:
@@ -359,14 +373,19 @@ def run_steps(
     budget_s: float,
     clock: Callable[[], float],
     sleep: Callable[[float], None],
+    allow_mismatch: bool = False,
 ) -> int:
-    """Run `steps` in order through `world`, recording each; return DONE, DEADLINE, STOPPED, or QUALIFY_FAILED."""
+    """Run `steps` in order through `world`, recording each; return DONE, DEADLINE, STOPPED, or QUALIFY_FAILED.
+
+    allow_mismatch lets a candidate whose saved trial ran to S5 on ttsim with wrong output run (candidate_files).
+    """
     log, state = _Log(report), _State()
     for number, step in enumerate(steps, 1):
         if clock() + budget_s > deadline:
             log.stop("deadline", f"fewer than {budget_s:.0f} s were left before step {number} of {len(steps)}")
             return DEADLINE
-        code = _step(number, step, world, Path(work), state, log, lambda: _pause(state, pause_s, sleep))
+        code = _step(number, step, world, Path(work), state, log, lambda: _pause(state, pause_s, sleep),
+                     allow_mismatch=allow_mismatch)
         if code is not None:
             return code
         problem = qualification_problem(step, log.last)
@@ -415,7 +434,8 @@ def _base(number: int, step: Step) -> dict[str, Any]:
 
 
 def _step(
-    number: int, step: Step, world: World, work: Path, state: _State, log: _Log, pause: Callable[[], None]
+    number: int, step: Step, world: World, work: Path, state: _State, log: _Log, pause: Callable[[], None],
+    *, allow_mismatch: bool = False,
 ) -> int | None:
     """Do one step: skip, reuse, or build and run it; return an exit code that ends the run, or None."""
     base, key = _base(number, step), (step.suite, step.item)
@@ -423,10 +443,12 @@ def _step(
         log.write({**base, "status": "skipped", "reason": "its C++ program did not run cleanly, so nothing checks it"})
         return None
     try:
-        language, files, harness = world.program(step)
+        language, files, harness = world.program(step, allow_mismatch=allow_mismatch)
     except CandidateError as error:
         log.write({**base, "status": "skipped", "reason": str(error)})
         return None
+    if step.kind == "candidate":
+        base["ttsim_alignment"] = ttsim_alignment(world.trial(step))
     base.update(language=language, files_sha1=base.get("files_sha1") or files_digest(files))
     # The key leaves the suite out on purpose: tt-pairs-v0-kh keeps tt-pairs-v0's items, inputs, seeds, and tolerances
     # (assets/bench/tt-pairs-v0-kh.yaml, its header), so the same item's same files and harness are the same run.
@@ -562,8 +584,8 @@ class CardWorld:
         """Return True when the item's reference for `target` is a TT program, not its C++ source."""
         return self.suite(suite)[0].reference_language(item, target) != "cpp"
 
-    def program(self, step: Step) -> tuple[str, dict[str, str], dict[str, str]]:
-        """Return the language, files, and harness files of a step's program."""
+    def program(self, step: Step, *, allow_mismatch: bool = False) -> tuple[str, dict[str, str], dict[str, str]]:
+        """Return the language, files, and harness files of a step's program (candidate_files's allow_mismatch)."""
         from lassi.bench.registry import Direction
 
         suite, root = self.suite(step.suite)
@@ -575,9 +597,14 @@ class CardWorld:
             files = suite.reference_target(step.item, direction, root, purpose=PURPOSE)
         else:
             assert step.candidate is not None
-            trial = json.loads((self.runs / step.candidate.trial).read_text(encoding="utf-8"))
-            language, files = step.target, candidate_files(trial, step.candidate.files_sha1)
+            files = candidate_files(self.trial(step), step.candidate.files_sha1, allow_mismatch=allow_mismatch)
+            language = step.target
         return language, files, suite.support_files(step.item, root, purpose=PURPOSE, language=language)
+
+    def trial(self, step: Step) -> Mapping[str, Any]:
+        """Return a candidate step's saved trial, read from the saved runs' root."""
+        assert step.candidate is not None
+        return json.loads((self.runs / step.candidate.trial).read_text(encoding="utf-8"))
 
     def build(self, language: str, files: Mapping[str, str], harness: Mapping[str, str], workdir: Path) -> Path:
         """Build with the language's pinned toolchain in a new `workdir`; BuildError with the compiler's tail."""
@@ -673,18 +700,19 @@ def provenance(card: Any, cpu: Any, candidates: Path, args: argparse.Namespace) 
         "candidates": str(candidates.relative_to(REPO)) if candidates.is_relative_to(REPO) else str(candidates),
         "candidates_sha256": hashlib.sha256(candidates.read_bytes()).hexdigest(),
         "minutes": args.minutes, "pause_s": args.pause, "budget_s": args.budget, "limit": args.limit,
+        "include_mismatch": args.include_mismatch,
     }
 
 
-def dry_run(steps: Sequence[Step], runs: Path) -> int:
-    """Print the plan and check every candidate's trial file; return 0 when all are the exact matches listed."""
+def dry_run(steps: Sequence[Step], runs: Path, allow_mismatch: bool = False) -> int:
+    """Print the plan and check every candidate's trial file; return 0 when all are the matches listed."""
     bad = 0
     for number, step in enumerate(steps, 1):
         line = f"{number:3d} {step.kind:9s} {step.suite}/{step.item} -> {step.target}"
         if step.candidate is not None:
             try:
                 trial = json.loads((runs / step.candidate.trial).read_text(encoding="utf-8"))
-                files = candidate_files(trial, step.candidate.files_sha1)
+                files = candidate_files(trial, step.candidate.files_sha1, allow_mismatch=allow_mismatch)
                 line += f"  {step.candidate.model}  {len(files)} files  ok"
             except (OSError, ValueError) as error:
                 bad += 1
@@ -700,6 +728,8 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--candidates", type=Path, default=CANDIDATES)
     parser.add_argument("--references", type=Path, help="a file of reference-only items (REFERENCE_COLUMNS)")
     parser.add_argument("--task", default="P17.65", help="the task the provenance names (default P17.65)")
+    parser.add_argument("--include-mismatch", action="store_true",
+                        help="also run a candidate that ran to S5 on ttsim with wrong output (task P17.75)")
     parser.add_argument("--minutes", type=float, help="start no step once fewer than --budget seconds are left")
     parser.add_argument("--pause", type=float, default=20.0, help="seconds between card runs (default 20)")
     parser.add_argument("--budget", type=float, default=420.0,
@@ -724,7 +754,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     references = read_references(args.references) if args.references else []
     steps = plan_steps(candidates, world.has_tt_reference, references)
     if args.dry_run:
-        return dry_run(steps, runs_root / "runs")
+        return dry_run(steps, runs_root / "runs", allow_mismatch=args.include_mismatch)
     from lassi.executors.native import NativeExecutor
     from lassi.executors.tt_silicon import TtSiliconExecutor
 
@@ -745,7 +775,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"tracy profile: {len(steps)} steps; report {base / 'report'}; device {record['device']}", flush=True)
     start = time.monotonic()
     code = run_steps(steps, world, base / "report", base / "work", deadline=start + args.minutes * 60,
-                     pause_s=args.pause, budget_s=args.budget, clock=time.monotonic, sleep=time.sleep)
+                     pause_s=args.pause, budget_s=args.budget, clock=time.monotonic, sleep=time.sleep,
+                     allow_mismatch=args.include_mismatch)
     print(f"tracy profile: exit {code}; report {base / 'report'}", flush=True)
     return code
 

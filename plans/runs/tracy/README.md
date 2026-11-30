@@ -44,6 +44,15 @@ cards right after the qualification, whether or not a translation of it is liste
 beside its translations'. `--candidates FILE` replaces candidates.tsv (candidates-ttpar.tsv: tt-par translations
 that matched on ttsim and compute on the device), and `--task` names the task in provenance.json (default P17.65).
 
+`--include-mismatch` (task P17.75) waits on the owner's answer to OQ-135 and is off by default: it would also run a
+candidate whose saved trial's final attempt ran to S5 on ttsim with wrong output, which widens the DMA exposure
+OQ-132 accepted. The stage, the host-compute guard, and the files digest are still checked, and each candidate's
+record holds `ttsim_alignment` (null when the attempt was not judged), so a match and a mismatch stay apart.
+`list_ttpar.py` prints such a candidates file from the tt-par trial files on the build host (read-only, through
+`rx run`; name each sweep's pass stamps so no other sweep's trials are read):
+
+    uv run tools/rx.py run -- 'python3 plans/runs/tracy/list_ttpar.py "$LASSI_RUNS_ROOT/runs" sweep-20261129-2245 sweep-20261117-'
+
 Each program is built again from its saved files with the pinned toolchains, on the item's held-out inputs, and
 judged by binary_io against the C++ outputs under the item's declared tolerance; a translation is also compared
 with its item's TT reference on the cards when that ran.

@@ -48,6 +48,22 @@ The contract these tests fix:
 7. The command line takes --references (default none) and --task (default
    P17.65); provenance records the task, the references file (relative to
    the repository when inside it), and its sha256, both None without one.
+8. candidate_files(trial, expected, allow_mismatch=False) (task P17.75,
+   OQ-133: profiles of translations that ran cleanly on ttsim but gave
+   wrong output): with allow_mismatch True any alignment of the final
+   attempt is accepted, while its stage (S5), its host-compute guard, and
+   its files digest are still checked as by default. ttsim_alignment(trial)
+   is the final attempt's alignment mean: a number, the "mean" of a
+   mapping, or None.
+9. The command line takes --include-mismatch (default off); provenance
+   records it as include_mismatch.
+10. run_steps(..., allow_mismatch=False) passes allow_mismatch to the
+    world's program() as a keyword, and a candidate step's record holds
+    "ttsim_alignment", ttsim_alignment of the saved trial the world's
+    trial(step) returns (the seam: World.program(step, *, allow_mismatch)
+    and World.trial(step), asked only for a candidate step). CardWorld's
+    program() honours allow_mismatch when it checks a candidate's trial, and
+    its trial() reads the candidate's trial.json under the runs root.
 
 Every program, file set, output, timing, marker, wall time, and clock value
 here is SYNTHETIC: the fake world compiles nothing, starts no process, and
@@ -60,6 +76,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import importlib.util
+import inspect
 import json
 import re
 import sys
@@ -441,6 +458,87 @@ def test_candidate_files_refuses_a_trial_that_is_not_a_saved_exact_match(tracy: 
 
 
 # ---------------------------------------------------------------------------
+# candidate_files with allow_mismatch, and ttsim_alignment (contract point 8; task P17.75)
+
+# SYNTHETIC alignments a final attempt can hold: numbers, None, and {"mean": x} mappings.
+ALIGNMENTS = {
+    "zero": 0.0,
+    "half": 0.5,
+    "null": None,
+    "exact": 1.0,
+    "mean-zero": {"mean": 0.0, "per_input": [0.0, 0.0]},
+    "mean-half": {"mean": 0.5, "per_input": [1.0, 0.0]},
+    "mean-null": {"mean": None, "per_input": []},
+    "mean-exact": {"mean": 1.0, "per_input": [1.0]},
+}
+
+
+def test_candidate_files_allows_no_mismatch_by_default(tracy: ModuleType) -> None:
+    parameter = inspect.signature(tracy.candidate_files).parameters.get("allow_mismatch")
+    assert parameter is not None, "candidate_files takes no allow_mismatch"
+    assert parameter.default is False
+
+
+@pytest.mark.parametrize("alignment", list(ALIGNMENTS.values()), ids=list(ALIGNMENTS))
+def test_candidate_files_with_allow_mismatch_accepts_any_alignment(tracy: ModuleType, alignment: Any) -> None:
+    trial = {"attempts": [attempt(FILES_B, stage="S2", alignment=None),
+                          attempt(FILES_A, alignment=alignment, guards={"host_compute": False})]}
+    assert tracy.candidate_files(trial, digest(FILES_A), allow_mismatch=True) == FILES_A
+
+
+@pytest.mark.parametrize("alignment", [value for name, value in ALIGNMENTS.items() if "exact" not in name],
+                         ids=[name for name in ALIGNMENTS if "exact" not in name])
+def test_candidate_files_with_allow_mismatch_false_still_refuses_a_mismatch(tracy: ModuleType,
+                                                                            alignment: Any) -> None:
+    trial = {"attempts": [attempt(FILES_A, alignment=alignment)]}
+    with pytest.raises(tracy.CandidateError):
+        tracy.candidate_files(trial, digest(FILES_A), allow_mismatch=False)
+
+
+STILL_REFUSED_TRIALS = {
+    "no-attempts": {"attempts": []},
+    "stage-s4-mismatch": {"attempts": [attempt(FILES_A, stage="S4", alignment=0.0)]},
+    "stage-s3-null": {"attempts": [attempt(FILES_A, stage="S3", alignment=None)]},
+    "earlier-attempt-only": {"attempts": [attempt(FILES_A, alignment=0.0),
+                                          attempt(FILES_A, stage="S4", alignment=0.0)]},
+    "host-compute-true-mismatch": {"attempts": [attempt(FILES_A, alignment=0.0, guards={"host_compute": True})]},
+    "host-compute-true-exact": {"attempts": [attempt(FILES_A, guards={"host_compute": True})]},
+    "other-files-mismatch": {"attempts": [attempt(FILES_B, alignment=0.0)]},
+    "other-files-mean-half": {"attempts": [attempt(FILES_B, alignment={"mean": 0.5, "per_input": [0.5]})]},
+}
+
+
+@pytest.mark.parametrize("trial", list(STILL_REFUSED_TRIALS.values()), ids=list(STILL_REFUSED_TRIALS))
+def test_candidate_files_with_allow_mismatch_still_checks_stage_guard_and_digest(tracy: ModuleType,
+                                                                                trial: dict[str, Any]) -> None:
+    with pytest.raises(tracy.CandidateError):
+        tracy.candidate_files(trial, digest(FILES_A), allow_mismatch=True)
+
+
+TTSIM_ALIGNMENTS = {
+    "exact": (1.0, 1.0),
+    "zero": (0.0, 0.0),
+    "half": (0.5, 0.5),
+    "null": (None, None),
+    "mean-quarter": ({"mean": 0.25, "per_input": [0.5, 0.0]}, 0.25),
+    "mean-exact": ({"mean": 1.0, "per_input": [1.0]}, 1.0),
+    "mean-null": ({"mean": None, "per_input": []}, None),
+}
+
+
+@pytest.mark.parametrize(("alignment", "expected"), list(TTSIM_ALIGNMENTS.values()), ids=list(TTSIM_ALIGNMENTS))
+def test_ttsim_alignment_is_the_final_attempts_alignment_mean(tracy: ModuleType, alignment: Any,
+                                                              expected: float | None) -> None:
+    # The earlier attempt's SYNTHETIC alignment (0.75) differs from every final one, so only the final one can match.
+    trial = {"attempts": [attempt(FILES_B, stage="S2", alignment=0.75), attempt(FILES_A, alignment=alignment)]}
+    found = tracy.ttsim_alignment(trial)
+    if expected is None:
+        assert found is None
+    else:
+        assert found == expected
+
+
+# ---------------------------------------------------------------------------
 # plan_steps (contract point 3)
 
 
@@ -590,6 +688,8 @@ class Script:
     wall_s: float = 1.0
     timing: DeviceTiming | None = field(default_factory=lambda: timing(1000))
     markers: tuple[str, ...] = ()
+    # The saved trial a candidate step's trial(step) returns: by default a SYNTHETIC exact match on ttsim.
+    trial: dict[str, Any] = field(default_factory=lambda: {"attempts": [attempt(FILES_A)]})
 
 
 def label(step: Any) -> str:
@@ -627,14 +727,18 @@ class FakeWorld:
         self.artifacts: dict[Path, str] = {}
         self.last_card = ""
         self.runs = 0
+        # The allow_mismatch each program() call was given, and the steps whose saved trial was read.
+        self.mismatch_flags: list[tuple[str, bool]] = []
+        self.trials_read: list[str] = []
 
     def script(self, name: str) -> Script:
         """Return the script for the step named `name`, the default one when the test set none."""
         return self.scripts.setdefault(name, Script())
 
-    def program(self, step: Any) -> tuple[str, dict[str, str], dict[str, str]]:
+    def program(self, step: Any, *, allow_mismatch: bool = False) -> tuple[str, dict[str, str], dict[str, str]]:
         """Return the step's SYNTHETIC language, files, and harness, or raise its scripted CandidateError."""
         name = label(step)
+        self.mismatch_flags.append((name, allow_mismatch))
         self.events.append(("program", name))
         script = self.script(name)
         if script.program_error is not None:
@@ -644,6 +748,14 @@ class FakeWorld:
         given = (script.language or default_language, dict(files), dict(script.harness))
         self.programs.append((name, given))
         return given[0], dict(given[1]), dict(given[2])
+
+    def trial(self, step: Any) -> dict[str, Any]:
+        """Return a copy of a candidate step's scripted SYNTHETIC trial; only a candidate has a saved trial."""
+        if step.candidate is None:
+            raise AssertionError(f"fake world: trial() asked for {label(step)}, which is not a candidate")
+        name = label(step)
+        self.trials_read.append(name)
+        return json.loads(json.dumps(self.script(name).trial))
 
     def owner(self, language: str, files: Mapping[str, str], harness: Mapping[str, str]) -> str:
         """Return the step whose program() last gave this language, files, and harness."""
@@ -770,10 +882,10 @@ class Rig:
         """Return the work directory run_steps builds under."""
         return self.root / "out" / "work"
 
-    def run(self, steps: Sequence[Any], *, deadline: float = FAR, budget_s: float = BUDGET) -> int:
-        """Run `steps` through run_steps and return its exit code."""
+    def run(self, steps: Sequence[Any], *, deadline: float = FAR, budget_s: float = BUDGET, **options: Any) -> int:
+        """Run `steps` through run_steps, with any further keyword `options`, and return its exit code."""
         return self.tracy.run_steps(steps, self.world, self.report, self.work, deadline=deadline, pause_s=PAUSE,
-                                    budget_s=budget_s, clock=self.clock, sleep=self.sleep)
+                                    budget_s=budget_s, clock=self.clock, sleep=self.sleep, **options)
 
     def records(self) -> list[dict[str, Any]]:
         """Return the records of report/records.jsonl in file order."""
@@ -1233,6 +1345,129 @@ def test_runs_on_the_host_cpu_need_no_pause(rig: Rig) -> None:
 
 
 # ---------------------------------------------------------------------------
+# run_steps: allow_mismatch and the ttsim alignment (contract point 10; task P17.75)
+
+T_CANDIDATE = f"candidate/{BALE}/{TRANSPOSE}/1"
+
+
+def test_run_steps_allows_no_mismatch_by_default(tracy: ModuleType) -> None:
+    parameter = inspect.signature(tracy.run_steps).parameters.get("allow_mismatch")
+    assert parameter is not None, "run_steps takes no allow_mismatch"
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameter.default is False
+
+
+@pytest.mark.parametrize("allow_mismatch", [False, True], ids=["off", "on"])
+def test_run_steps_passes_allow_mismatch_to_a_candidates_program(rig: Rig, allow_mismatch: bool) -> None:
+    steps = [*qualification(rig.tracy), *item_steps(rig, BALE, TRANSPOSE, "ttkh", 1)]
+    assert rig.run(steps, allow_mismatch=allow_mismatch) == DONE
+    assert [flag for name, flag in rig.world.mismatch_flags if name == T_CANDIDATE] == [allow_mismatch]
+
+
+@pytest.mark.parametrize(
+    ("alignment", "options", "expected"),
+    [
+        (0.0, {"allow_mismatch": True}, 0.0),
+        ({"mean": 0.0, "per_input": [0.0]}, {"allow_mismatch": True}, 0.0),
+        ({"mean": 0.5, "per_input": [1.0, 0.0]}, {"allow_mismatch": True}, 0.5),
+        (None, {"allow_mismatch": True}, None),
+        (1.0, {}, 1.0),
+        (1.0, {"allow_mismatch": True}, 1.0),
+    ],
+    ids=["mismatch-zero", "mismatch-mean-zero", "mismatch-mean-half", "mismatch-null", "exact-by-default",
+         "exact-with-allow-mismatch"],
+)
+def test_a_candidate_record_holds_its_trials_ttsim_alignment(rig: Rig, alignment: Any, options: dict[str, Any],
+                                                             expected: float | None) -> None:
+    rig.world.scripts[T_CANDIDATE] = Script(trial={"attempts": [attempt(FILES_A, stage="S2", alignment=0.75),
+                                                                attempt(FILES_A, alignment=alignment)]})
+    assert rig.run([*qualification(rig.tracy), *item_steps(rig, BALE, TRANSPOSE, "ttkh", 1)], **options) == DONE
+    record = rig.records()[3]
+    assert (record["kind"], record["status"], record["passed"]) == ("candidate", "ran", True)
+    assert "ttsim_alignment" in record, sorted(record)
+    if expected is None:
+        assert record["ttsim_alignment"] is None
+    else:
+        assert record["ttsim_alignment"] == expected
+    assert T_CANDIDATE in rig.world.trials_read, "the alignment comes from the world's trial(step)"
+
+
+def test_a_candidate_record_with_wrong_card_output_still_holds_its_ttsim_alignment(rig: Rig) -> None:
+    rig.world.scripts[T_CANDIDATE] = Script(output=WRONG, trial={"attempts": [attempt(FILES_A, alignment=0.0)]})
+    steps = [*qualification(rig.tracy), *item_steps(rig, BALE, TRANSPOSE, "ttkh", 1)]
+    assert rig.run(steps, allow_mismatch=True) == DONE
+    record = rig.records()[3]
+    assert (record["kind"], record["status"], record["passed"]) == ("candidate", "ran", False)
+    assert record["ttsim_alignment"] == 0.0
+
+
+class FakeSuite:
+    """A SYNTHETIC suite with only the support_files CardWorld.program reads for a candidate."""
+
+    def __init__(self) -> None:
+        """Start with no calls recorded."""
+        self.calls: list[tuple[str, str | None]] = []
+
+    def support_files(self, name: str, root: Path, *, purpose: str, language: str | None = None) -> dict[str, str]:
+        """Record the call and return the SYNTHETIC harness."""
+        self.calls.append((name, language))
+        return dict(HARNESS)
+
+
+def card_world(tracy: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+               trial: Mapping[str, Any]) -> tuple[Any, Any]:
+    """Return a CardWorld over a SYNTHETIC runs root holding `trial`, and the candidate step that names it."""
+    item = TT_PAR_ITEMS[0]
+    relative = f"{SWEEP}/SYNTHETIC-arm/{MODEL}/{TT_PAR}/cpp-tt/{item}/run01/trial.json"
+    runs = tmp_path / "runs"
+    (runs / relative).parent.mkdir(parents=True)
+    (runs / relative).write_text(json.dumps(trial), encoding="utf-8")
+    world = tracy.CardWorld(runs, tmp_path / "scratch", tmp_path / "toolchains", None, None)
+    suite = FakeSuite()
+    monkeypatch.setattr(world, "suite", lambda name: (suite, tmp_path / "sources"))
+    row = tracy.Candidate(1, TT_PAR, item, "cpp", "tt", MODEL, SWEEP, digest(FILES_A), relative)
+    return world, tracy.Step("candidate", TT_PAR, item, "tt", row)
+
+
+def test_card_world_program_takes_a_mismatched_trial_with_allow_mismatch(tracy: ModuleType, tmp_path: Path,
+                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    trial = {"attempts": [attempt(FILES_A, alignment=0.0, guards={"host_compute": False})]}
+    world, step = card_world(tracy, tmp_path, monkeypatch, trial)
+    assert world.program(step, allow_mismatch=True) == ("tt", FILES_A, HARNESS)
+
+
+@pytest.mark.parametrize("options", [{}, {"allow_mismatch": False}], ids=["default", "off"])
+def test_card_world_program_refuses_a_mismatched_trial_without_allow_mismatch(
+    tracy: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, options: dict[str, Any]
+) -> None:
+    world, step = card_world(tracy, tmp_path, monkeypatch, {"attempts": [attempt(FILES_A, alignment=0.0)]})
+    assert inspect.signature(world.program).parameters.get("allow_mismatch") is not None
+    with pytest.raises(tracy.CandidateError):
+        world.program(step, **options)
+
+
+@pytest.mark.parametrize("trial", [
+    {"attempts": [attempt(FILES_A, alignment=0.0, guards={"host_compute": True})]},
+    {"attempts": [attempt(FILES_B, alignment=0.0)]},
+    {"attempts": [attempt(FILES_A, stage="S4", alignment=0.0)]},
+], ids=["host-compute-true", "other-files", "stage-s4"])
+def test_card_world_program_with_allow_mismatch_still_refuses_what_candidate_files_refuses(
+    tracy: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trial: dict[str, Any]
+) -> None:
+    world, step = card_world(tracy, tmp_path, monkeypatch, trial)
+    with pytest.raises(tracy.CandidateError):
+        world.program(step, allow_mismatch=True)
+
+
+def test_card_world_trial_reads_the_candidates_saved_trial(tracy: ModuleType, tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    trial = {"attempts": [attempt(FILES_B, stage="S2", alignment=None), attempt(FILES_A, alignment=0.5)]}
+    world, step = card_world(tracy, tmp_path, monkeypatch, trial)
+    assert world.trial(step) == trial
+    assert tracy.ttsim_alignment(world.trial(step)) == 0.5
+
+
+# ---------------------------------------------------------------------------
 # The command line and provenance (contract point 7; task P17.75)
 
 
@@ -1295,3 +1530,30 @@ def test_provenance_names_a_references_file_inside_the_repository_relative_to_it
     assert Path(record["references"]) == Path("plans", "runs", "tracy", "references-ttpar.tsv")
     assert record["references_sha256"] == hashlib.sha256(REFERENCES.read_bytes()).hexdigest()
     assert record["task"] == "P17.65"
+
+
+# ---------------------------------------------------------------------------
+# The command line and provenance: --include-mismatch (contract point 9; task P17.75)
+
+
+def test_the_command_line_defaults_to_no_include_mismatch(tracy: ModuleType) -> None:
+    assert tracy._arguments(["--minutes", "1"]).include_mismatch is False
+
+
+def test_the_command_line_takes_include_mismatch(tracy: ModuleType) -> None:
+    assert tracy._arguments(["--minutes", "1", "--include-mismatch"]).include_mismatch is True
+    assert tracy._arguments(["--dry-run", "--include-mismatch"]).include_mismatch is True
+
+
+@pytest.mark.parametrize(("flags", "expected"), [([], False), (["--include-mismatch"], True)], ids=["off", "on"])
+def test_provenance_records_include_mismatch(tracy: ModuleType, tmp_path: Path, flags: list[str],
+                                             expected: bool) -> None:
+    args = tracy._arguments(["--minutes", "1", *flags])
+    record = tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), args)
+    assert "include_mismatch" in record, sorted(record)
+    assert record["include_mismatch"] is expected
+
+
+def test_main_hands_include_mismatch_on(tracy: ModuleType) -> None:
+    """main must pass --include-mismatch on to the run; it opens devices, so only its text is read here."""
+    assert "include_mismatch" in inspect.getsource(tracy.main)
