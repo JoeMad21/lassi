@@ -1,11 +1,15 @@
-"""Device profiles of the saved TT translations on the Wormhole cards (task P17.65; plans/runs/tracy/README.md).
+"""Device profiles of the saved TT translations on the Wormhole cards (P17.65, P17.75; plans/runs/tracy/README.md).
 
-The owner starts this run in a window (OQ-127): every card is in an identity IOMMU domain, so no agent launches a
-model-generated program on the cards (lassi.executors.tt_silicon, Known limits). From a clean checkout on alpha01,
-through `uv run tools/rx.py job start`:
+The owner starts this run in a window (OQ-127): every card is in an identity IOMMU domain, so agents do not launch a
+model-generated program on the cards (lassi.executors.tt_silicon, Known limits). The owner's one exception is OQ-132,
+an agent's start in the window of 2026-11-30. From a clean checkout on alpha01, through `uv run tools/rx.py job start`:
 
     uv run python plans/runs/tracy/profile.py --minutes 120      # the run; no step starts with < --budget s left
     uv run python plans/runs/tracy/profile.py --dry-run          # reads and checks the candidates' trial files only
+
+--references names a file of reference-only items (REFERENCE_COLUMNS; plans/runs/tracy/references-ttpar.tsv lists
+tt-par-v0's ten, task P17.75): each one's C++ program and tracked TT reference run right after the qualification,
+whether or not a translation of it is listed, so a reference's device time exists beside its translations'.
 
 Each saved translation in plans/runs/tracy/candidates.tsv (an exact match on ttsim, written by a served model) is
 built again with its target's toolchain, at the pinned tt-metal built with Tracy, and run once on the cards through
@@ -42,6 +46,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
 COLUMNS = ("order", "suite", "item", "source", "target", "model", "sweep", "files_sha1", "trial")
+# The header of a --references file: one reference-only item per row (task P17.75).
+REFERENCE_COLUMNS = ("suite", "item", "target")
 TT_TARGETS = ("tt", "ttkh")
 # The qualification: the tracked reference of tt-pairs-v0 loopback, the first program on the cards.
 QUALIFY = ("tt-pairs-v0", "loopback", "tt")
@@ -142,6 +148,37 @@ def _candidate(path: Path, number: int, cells: list[str]) -> Candidate:
     return Candidate(int(order), suite, item, source, target, model, sweep, sha, trial)
 
 
+def read_references(path: Path) -> list[tuple[str, str, str]]:
+    """Return a references file's (suite, item, target) rows in file order; ValueError naming the line otherwise."""
+    rows: list[tuple[str, str, str]] = []
+    lines: dict[tuple[str, str], int] = {}
+    header_seen = False
+    for number, line in enumerate(Path(path).read_text(encoding="ascii").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        where = f"{path}: line {number}"
+        if not header_seen:
+            if line != "\t".join(REFERENCE_COLUMNS):
+                raise ValueError(f"{where}: the header must be {chr(9).join(REFERENCE_COLUMNS)!r}")
+            header_seen = True
+            continue
+        cells = line.split("\t")
+        if len(cells) != len(REFERENCE_COLUMNS):
+            raise ValueError(f"{where}: {len(cells)} fields, expected {len(REFERENCE_COLUMNS)}")
+        suite, item, target = cells
+        if not (suite and item and target):
+            raise ValueError(f"{where}: suite, item, and target must not be empty")
+        if target not in TT_TARGETS:
+            raise ValueError(f"{where}: target must be one of {', '.join(TT_TARGETS)}, got {target!r}")
+        if (suite, item) in lines:
+            raise ValueError(f"{where}: {suite}/{item} appears again (first on line {lines[(suite, item)]})")
+        lines[(suite, item)] = number
+        rows.append((suite, item, target))
+    if not header_seen:
+        raise ValueError(f"{path}: line 1: no header line {chr(9).join(REFERENCE_COLUMNS)!r}")
+    return rows
+
+
 def files_digest(files: Mapping[str, str]) -> str:
     """Return the first 10 hex digits of the sha1 of the files as sorted JSON (the inventory's digest)."""
     return hashlib.sha1(json.dumps(dict(files), sort_keys=True).encode()).hexdigest()[:10]
@@ -167,10 +204,23 @@ def candidate_files(trial: Mapping[str, Any], expected: str) -> dict[str, str]:
     return files
 
 
-def plan_steps(candidates: Sequence[Candidate], has_tt_reference: Callable[[str, str, str], bool]) -> list[Step]:
-    """Return the run's steps: the qualification, then each item's C++ program and reference before its first row."""
+def plan_steps(candidates: Sequence[Candidate], has_tt_reference: Callable[[str, str, str], bool],
+               references: Sequence[tuple[str, str, str]] = ()) -> list[Step]:
+    """Return the run's steps: the qualification, the reference-only items, then each candidate's item and row.
+
+    Each reference-only item (read_references) adds its C++ program and its tracked TT reference right after the
+    qualification, in the given order; ValueError when it has no TT reference. A candidate's item adds its programs
+    before its first row unless they are already planned.
+    """
     steps = [Step("cpp", *QUALIFY), Step("reference", *QUALIFY)]
     seen = {QUALIFY[:2]}
+    for suite, item, target in references:
+        if (suite, item) in seen:
+            continue
+        if not has_tt_reference(suite, item, target):
+            raise ValueError(f"reference-only item {suite}/{item} -> {target} has no TT reference")
+        seen.add((suite, item))
+        steps += [Step("cpp", suite, item, target), Step("reference", suite, item, target)]
     for candidate in candidates:
         key = (candidate.suite, candidate.item)
         if key not in seen:
@@ -603,12 +653,20 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=False).stdout.strip()
 
 
+def _repo_name(path: Path) -> str:
+    """Return `path` relative to the repository when it lies inside it, else as given."""
+    return str(path.resolve().relative_to(REPO)) if path.resolve().is_relative_to(REPO) else str(path)
+
+
 def provenance(card: Any, cpu: Any, candidates: Path, args: argparse.Namespace) -> dict[str, Any]:
     """Return the run's provenance: commit and clean state, pins, both devices, host, date, and the inputs."""
     from lassi.toolchains import pins
 
+    references = Path(args.references) if args.references else None
     return {
-        "task": "P17.65", "commit": _git("rev-parse", "HEAD"), "dirty": bool(_git("status", "--porcelain")),
+        "task": args.task, "commit": _git("rev-parse", "HEAD"), "dirty": bool(_git("status", "--porcelain")),
+        "references": _repo_name(references) if references else None,
+        "references_sha256": hashlib.sha256(references.read_bytes()).hexdigest() if references else None,
         "pins": {name: pins.read_pin(name) for name in ("tt-metal", "gcc")},
         "device": card.device(), "cpu_device": cpu.device(), "host": platform.node(),
         "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -640,6 +698,8 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("--candidates", type=Path, default=CANDIDATES)
+    parser.add_argument("--references", type=Path, help="a file of reference-only items (REFERENCE_COLUMNS)")
+    parser.add_argument("--task", default="P17.65", help="the task the provenance names (default P17.65)")
     parser.add_argument("--minutes", type=float, help="start no step once fewer than --budget seconds are left")
     parser.add_argument("--pause", type=float, default=20.0, help="seconds between card runs (default 20)")
     parser.add_argument("--budget", type=float, default=420.0,
@@ -661,7 +721,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     candidates = read_candidates(args.candidates)[: args.limit]
     runs_root, scratch = Path(os.environ["LASSI_RUNS_ROOT"]), Path(os.environ["LASSI_SCRATCH"])
     world = CardWorld(runs_root / "runs", scratch, Path(os.environ["LASSI_TOOLCHAINS"]), None, None)
-    steps = plan_steps(candidates, world.has_tt_reference)
+    references = read_references(args.references) if args.references else []
+    steps = plan_steps(candidates, world.has_tt_reference, references)
     if args.dry_run:
         return dry_run(steps, runs_root / "runs")
     from lassi.executors.native import NativeExecutor

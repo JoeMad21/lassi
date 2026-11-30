@@ -1,8 +1,8 @@
-"""Tests for task P17.65: plans/runs/tracy/profile.py, the device profiles of the saved TT translations.
+"""Tests for tasks P17.65 and P17.75: plans/runs/tracy/profile.py, the device profiles of the saved TT translations.
 
 Bible: Execution Backends (tt_silicon), Result Record (DeviceTiming),
 Oracles (binary_io), Evaluation Protocol (Reporting Rules), Agent Rules 1,
-2, 6, 9, and 17. plans/p17-portable.md, task P17.65.
+2, 6, 9, and 17. plans/p17-portable.md, tasks P17.65 and P17.75.
 
 The contract these tests fix:
 
@@ -33,6 +33,21 @@ The contract these tests fix:
    such and not run again. A step whose C++ program did not run cleanly is
    skipped. Each card run is judged against the C++ outputs, and a
    candidate also against the TT reference's outputs when it ran.
+5. read_references reads a reference-only list (task P17.75): ASCII,
+   comment and blank lines skipped, the header exactly REFERENCE_COLUMNS,
+   three non-empty cells per row, a target in TT_TARGETS, each (suite, item)
+   once; the rows come back in file order as (suite, item, target), and
+   anything else is a ValueError naming the file and the line. The
+   committed plans/runs/tracy/references-ttpar.tsv lists tt-par-v0's ten
+   items, each with a TT reference.
+6. plan_steps(..., references=rows) puts each listed item's C++ program and
+   TT reference right after the qualification, in the list's order; a later
+   candidate of such an item adds only its candidate step, a row of the
+   qualification's item adds nothing, and a row whose item has no TT
+   reference is a ValueError. With no references the plan is unchanged.
+7. The command line takes --references (default none) and --task (default
+   P17.65); provenance records the task, the references file (relative to
+   the repository when inside it), and its sha256, both None without one.
 
 Every program, file set, output, timing, marker, wall time, and clock value
 here is SYNTHETIC: the fake world compiles nothing, starts no process, and
@@ -56,14 +71,21 @@ from typing import Any
 
 import pytest
 
+from lassi import bench
 from lassi.core.interfaces import RunResult
 from lassi.core.record import DeviceProgram, DeviceTiming
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "plans" / "runs" / "tracy" / "profile.py"
 CANDIDATES = REPO / "plans" / "runs" / "tracy" / "candidates.tsv"
+# The reference-only list of task P17.75: tt-par-v0's items, in the suite's order.
+REFERENCES = REPO / "plans" / "runs" / "tracy" / "references-ttpar.tsv"
+TT_PAR = "tt-par-v0"
+TT_PAR_ITEMS = ("vecadd_multi_core", "vecadd_sharding", "pad_multi_core", "matmul_multicore_reuse",
+                "matmul_multicore_reuse_mcast", "row_sum", "col_max", "transpose_2d", "row_softmax", "col_scale")
 
 COLUMNS = ("order", "suite", "item", "source", "target", "model", "sweep", "files_sha1", "trial")
+REFERENCE_COLUMNS = ("suite", "item", "target")
 TT_TARGETS = ("tt", "ttkh")
 QUALIFY = ("tt-pairs-v0", "loopback", "tt")
 DONE, DEADLINE, STOPPED, QUALIFY_FAILED = 0, 2, 3, 4
@@ -71,6 +93,7 @@ SUMMARY_COLUMNS = ("step", "kind", "suite", "item", "model", "status", "passed",
                    "programs", "cores", "reference_cores", "aiclk_mhz", "self_reported", "note")
 RECORD_KEYS = ("step", "kind", "suite", "item", "status", "reason", "passed", "same_as", "device_timing")
 HEADER = "\t".join(COLUMNS)
+REFERENCE_HEADER = "\t".join(REFERENCE_COLUMNS)
 # The fake world's names of the qualification's two steps (label below).
 Q_CPP, Q_REF = f"cpp/{QUALIFY[0]}/{QUALIFY[1]}/0", f"reference/{QUALIFY[0]}/{QUALIFY[1]}/0"
 
@@ -256,6 +279,114 @@ def test_the_committed_candidates_file_reads(tracy: ModuleType) -> None:
 
 
 # ---------------------------------------------------------------------------
+# read_references (contract point 5; task P17.75)
+
+
+def ref(suite: str = BALE, item: str = TRANSPOSE, target: str = "ttkh") -> str:
+    """Return one SYNTHETIC tab-separated references row."""
+    return "\t".join((suite, item, target))
+
+
+def write_references(tmp_path: Path, lines: Sequence[str]) -> Path:
+    """Write `lines` as a references file under tmp_path, with a name the error must give, and return its path."""
+    path = tmp_path / "syn-references.tsv"
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="ascii")
+    return path
+
+
+def refusal(tracy: ModuleType, path: Path) -> str:
+    """Return the text after the file's name in read_references's ValueError for `path`; fail when it names none."""
+    with pytest.raises(ValueError) as caught:
+        tracy.read_references(path)
+    message = str(caught.value)
+    assert path.name in message, message
+    return message.split(path.name, 1)[1]
+
+
+def test_the_reference_columns_are_the_contract(tracy: ModuleType) -> None:
+    assert tracy.REFERENCE_COLUMNS == REFERENCE_COLUMNS
+
+
+def test_read_references_skips_comments_and_blank_lines_and_keeps_file_order(tracy: ModuleType,
+                                                                             tmp_path: Path) -> None:
+    path = write_references(tmp_path, ["# SYNTHETIC references", "", REFERENCE_HEADER, ref(PAIRS, ELTWISE, "tt"),
+                                       "# SYNTHETIC comment between rows", "", ref(KH, TRANSPOSE, "ttkh"),
+                                       ref(BALE, TRANSPOSE, "ttkh")])
+    assert tracy.read_references(path) == [(PAIRS, ELTWISE, "tt"), (KH, TRANSPOSE, "ttkh"), (BALE, TRANSPOSE, "ttkh")]
+
+
+@pytest.mark.parametrize("header", [
+    "\t".join(reversed(REFERENCE_COLUMNS)),
+    "\t".join(REFERENCE_COLUMNS[:-1]),
+    "\t".join((*REFERENCE_COLUMNS, "extra")),
+    ",".join(REFERENCE_COLUMNS),
+    HEADER,
+    ref(),
+], ids=["reordered", "short", "extra-column", "commas", "candidates-header", "a-row-first"])
+def test_read_references_refuses_a_header_other_than_the_columns(tracy: ModuleType, tmp_path: Path,
+                                                                 header: str) -> None:
+    path = write_references(tmp_path, ["# SYNTHETIC", "", header, ref(PAIRS, ELTWISE, "tt")])
+    assert re.search(r"\bline 3\b", refusal(tracy, path))
+
+
+def test_read_references_refuses_a_file_with_no_header(tracy: ModuleType, tmp_path: Path) -> None:
+    path = write_references(tmp_path, ["# SYNTHETIC references with no header", ""])
+    assert re.search(r"\bline \d+\b", refusal(tracy, path))
+
+
+BAD_REFERENCES = {
+    "one-field": PAIRS,
+    "two-fields": f"{PAIRS}\t{ELTWISE}",
+    "four-fields": ref(PAIRS, ELTWISE, "tt") + "\textra",
+    "trailing-tab": ref(PAIRS, ELTWISE, "tt") + "\t",
+    "empty-suite": ref("", ELTWISE, "tt"),
+    "empty-item": ref(PAIRS, "", "tt"),
+    "empty-target": ref(PAIRS, ELTWISE, ""),
+    "target-cpp": ref(PAIRS, ELTWISE, "cpp"),
+    "target-omp": ref(PAIRS, ELTWISE, "omp"),
+    "target-upper": ref(PAIRS, ELTWISE, "TT"),
+}
+
+
+@pytest.mark.parametrize("bad", list(BAD_REFERENCES.values()), ids=list(BAD_REFERENCES))
+def test_read_references_refuses_a_bad_row_naming_the_file_and_line(tracy: ModuleType, tmp_path: Path,
+                                                                    bad: str) -> None:
+    path = write_references(tmp_path, ["# SYNTHETIC", REFERENCE_HEADER, ref(), "", bad])
+    assert re.search(r"\bline 5\b", refusal(tracy, path))
+
+
+@pytest.mark.parametrize("target", ["ttkh", "tt"], ids=["same-row", "other-target"])
+def test_read_references_refuses_a_repeated_item_naming_both_lines(tracy: ModuleType, tmp_path: Path,
+                                                                   target: str) -> None:
+    path = write_references(tmp_path, ["# SYNTHETIC", REFERENCE_HEADER, ref(BALE, TRANSPOSE, "ttkh"),
+                                       ref(PAIRS, ELTWISE, "tt"), "", ref(BALE, TRANSPOSE, target)])
+    rest = refusal(tracy, path)
+    assert re.search(r"\bline 6\b", rest), "the repeat's line"
+    assert re.search(r"\bline 3\b", rest), "the first line of the item"
+
+
+def test_read_references_reads_the_file_as_ascii(tracy: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / "syn-references.tsv"
+    path.write_bytes(REFERENCE_HEADER.encode("ascii") + b"\n" + f"{BALE}\tsyn_transpos".encode("ascii")
+                     + b"\xc3\xa9\tttkh\n")
+    with pytest.raises(ValueError):
+        tracy.read_references(path)
+
+
+def test_the_committed_references_file_lists_the_ten_tt_par_items(tracy: ModuleType) -> None:
+    assert REFERENCES.is_file(), "plans/runs/tracy/references-ttpar.tsv is missing"
+    assert tracy.read_references(REFERENCES) == [(TT_PAR, item, "tt") for item in TT_PAR_ITEMS]
+
+
+def test_every_committed_reference_is_a_tt_program(tracy: ModuleType) -> None:
+    suite = bench.load_suite(REPO / "assets" / "bench" / f"{TT_PAR}.yaml")
+    rows = tracy.read_references(REFERENCES)
+    assert rows
+    for _, item, target in rows:
+        assert suite.reference_language(item, target) != "cpp", item
+
+
+# ---------------------------------------------------------------------------
 # files_digest and candidate_files (contract point 2)
 
 MISSING = object()
@@ -361,6 +492,71 @@ def test_plan_steps_keeps_the_given_order_and_tells_suites_apart(tracy: ModuleTy
         step("candidate", KH, "loopback", "ttkh", rows[0]),
         step("cpp", BALE, RANDPERM, "ttkh"), step("candidate", BALE, RANDPERM, "ttkh", rows[1]),
     ]
+
+
+# ---------------------------------------------------------------------------
+# plan_steps with reference-only items (contract point 6; task P17.75)
+
+
+def reference_steps(tracy: ModuleType, suite: str, item: str, target: str) -> list[Any]:
+    """Return a reference-only item's two steps: its C++ program, then its TT reference."""
+    return [tracy.Step("cpp", suite, item, target), tracy.Step("reference", suite, item, target)]
+
+
+def test_plan_steps_with_references_and_no_candidates_runs_each_reference(tracy: ModuleType) -> None:
+    references = [(PAIRS, ELTWISE, "tt"), (PAIRS, "syn_reduce", "tt")]
+    assert tracy.plan_steps([], lambda suite, item, target: True, references=references) == [
+        *qualification(tracy), *reference_steps(tracy, PAIRS, ELTWISE, "tt"),
+        *reference_steps(tracy, PAIRS, "syn_reduce", "tt"),
+    ]
+
+
+def test_plan_steps_puts_the_references_right_after_the_qualification(tracy: ModuleType) -> None:
+    # The list's order (KH before PAIRS) is not sorted order, so the plan must keep the given order.
+    references = [(KH, "loopback", "ttkh"), (PAIRS, ELTWISE, "tt")]
+    rows = [candidate(tracy, 1), candidate(tracy, 2, PAIRS, ELTWISE, "tt"), candidate(tracy, 3, KH, "loopback", "ttkh")]
+    asked: list[tuple[str, str, str]] = []
+
+    def has_reference(suite: str, item: str, target: str) -> bool:
+        """Answer True for the SYNTHETIC pairs suites only, recording each question."""
+        asked.append((suite, item, target))
+        return suite in (KH, PAIRS)
+
+    step = tracy.Step
+    assert tracy.plan_steps(rows, has_reference, references=references) == [
+        *qualification(tracy),
+        *reference_steps(tracy, KH, "loopback", "ttkh"), *reference_steps(tracy, PAIRS, ELTWISE, "tt"),
+        step("cpp", BALE, TRANSPOSE, "ttkh"), step("candidate", BALE, TRANSPOSE, "ttkh", rows[0]),
+        step("candidate", PAIRS, ELTWISE, "tt", rows[1]),
+        step("candidate", KH, "loopback", "ttkh", rows[2]),
+    ]
+    assert {(KH, "loopback", "ttkh"), (PAIRS, ELTWISE, "tt")} <= set(asked)
+
+
+def test_plan_steps_refuses_a_reference_row_whose_item_has_no_tt_reference(tracy: ModuleType) -> None:
+    references = [(PAIRS, ELTWISE, "tt"), (BALE, TRANSPOSE, "ttkh")]
+    with pytest.raises(ValueError) as caught:
+        tracy.plan_steps([], lambda suite, item, target: suite != BALE, references=references)
+    assert BALE in str(caught.value) and TRANSPOSE in str(caught.value), str(caught.value)
+
+
+@pytest.mark.parametrize("target", ["tt", "ttkh"])
+def test_plan_steps_adds_no_step_for_a_reference_row_of_the_qualification_item(tracy: ModuleType,
+                                                                               target: str) -> None:
+    references = [(QUALIFY[0], QUALIFY[1], target), (PAIRS, ELTWISE, "tt")]
+    assert tracy.plan_steps([], lambda suite, item, target: True, references=references) == [
+        *qualification(tracy), *reference_steps(tracy, PAIRS, ELTWISE, "tt"),
+    ]
+
+
+def test_plan_steps_with_no_references_is_the_plan_without_them(tracy: ModuleType) -> None:
+    rows = [candidate(tracy, 1), candidate(tracy, 2, PAIRS, ELTWISE, "tt"), candidate(tracy, 3)]
+
+    def has_reference(suite: str, item: str, target: str) -> bool:
+        """Answer True for the SYNTHETIC pairs suite only."""
+        return suite == PAIRS
+
+    assert tracy.plan_steps(rows, has_reference, references=()) == tracy.plan_steps(rows, has_reference)
 
 
 # ---------------------------------------------------------------------------
@@ -1034,3 +1230,68 @@ def test_runs_on_the_host_cpu_need_no_pause(rig: Rig) -> None:
     steps: list[Any] = [rig.tracy.Step("cpp", BALE, TRANSPOSE, "ttkh"), rig.tracy.Step("cpp", BALE, RANDPERM, "ttkh")]
     assert rig.run(steps) == DONE
     assert rig.sleep.calls == []
+
+
+# ---------------------------------------------------------------------------
+# The command line and provenance (contract point 7; task P17.75)
+
+
+@dataclass(frozen=True)
+class FakeDevice:
+    """A SYNTHETIC executor whose device() gives a fixed line; it opens nothing."""
+
+    line: str
+
+    def device(self) -> str:
+        """Return the SYNTHETIC device line."""
+        return self.line
+
+
+CARD, CPU = FakeDevice("SYNTHETIC card device"), FakeDevice("SYNTHETIC host CPU device")
+
+
+def synthetic_candidates(tmp_path: Path) -> Path:
+    """Write a SYNTHETIC candidates file outside the repository (provenance hashes it) and return its path."""
+    path = tmp_path / "syn-candidates.tsv"
+    path.write_text(f"{HEADER}\n{row()}\n", encoding="ascii")
+    return path
+
+
+def test_the_command_line_defaults_to_no_references_and_task_p17_65(tracy: ModuleType) -> None:
+    args = tracy._arguments(["--minutes", "1"])
+    assert args.references is None
+    assert args.task == "P17.65"
+
+
+def test_the_command_line_takes_a_references_file_and_a_task(tracy: ModuleType, tmp_path: Path) -> None:
+    path = tmp_path / "syn-references.tsv"
+    args = tracy._arguments(["--minutes", "1", "--references", str(path), "--task", "P17.75"])
+    assert Path(args.references) == path
+    assert args.task == "P17.75"
+
+
+def test_provenance_without_references_records_the_default_task_and_none(tracy: ModuleType, tmp_path: Path) -> None:
+    args = tracy._arguments(["--minutes", "1"])
+    record = tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), args)
+    assert {"task", "references", "references_sha256"} <= set(record), sorted(record)
+    assert (record["task"], record["references"], record["references_sha256"]) == ("P17.65", None, None)
+
+
+def test_provenance_records_the_task_and_a_references_file_outside_the_repository(tracy: ModuleType,
+                                                                                  tmp_path: Path) -> None:
+    path = write_references(tmp_path, [REFERENCE_HEADER, ref(PAIRS, ELTWISE, "tt")])
+    assert not path.resolve().is_relative_to(REPO.resolve())
+    args = tracy._arguments(["--minutes", "1", "--references", str(path), "--task", "P17.75"])
+    record = tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), args)
+    assert record["task"] == "P17.75"
+    assert record["references"] == str(path), "a file outside the repository is named as given"
+    assert record["references_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_provenance_names_a_references_file_inside_the_repository_relative_to_it(tracy: ModuleType,
+                                                                                 tmp_path: Path) -> None:
+    args = tracy._arguments(["--minutes", "1", "--references", str(REFERENCES)])
+    record = tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), args)
+    assert Path(record["references"]) == Path("plans", "runs", "tracy", "references-ttpar.tsv")
+    assert record["references_sha256"] == hashlib.sha256(REFERENCES.read_bytes()).hexdigest()
+    assert record["task"] == "P17.65"

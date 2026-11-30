@@ -684,9 +684,9 @@ Added on 2026-11-17 (OQ-129; the owner: "Forget the testing window tonight, just
 
 ### P17.75 Card profiles of the tt-par translations
 - Bible: Execution Backends (tt_silicon), Result Record (DeviceTiming), Agent Rules 2, 6, 9, and 17.
-- Accept: the Tracy kit (plans/runs/tracy) reads P17.74's passing translations and their items' references, the owner starts the run on the cards (OQ-127), and the report shows each translation's cores used and device kernel time beside its reference's, with provenance, the development and held-out results apart.
+- Accept: the Tracy kit (plans/runs/tracy) reads P17.74's passing translations and, with --references (references-ttpar.tsv), all ten tt-par references whether or not a translation of them passed; the owner starts the run on the cards (OQ-127; in the window of 2026-11-30 an agent starts it, OQ-132); and the report shows each translation's cores used and device kernel time beside its reference's, with provenance, the development and held-out results apart.
 - Files: plans/runs/tracy/, tests/tools/, results/, plans/runs/.
-- Host: Windows (kit, tests); alpha01's cards, the run started by the owner. Depends: P17.74.
+- Host: Windows (kit, tests); alpha01's cards, the run started by the owner (an agent on 2026-11-30, OQ-132). Depends: P17.74.
 
 ### P17.76 tt-par-v0's programs built and checked on ttsim
 - Added on 2026-11-17 from P17.67 and P17.68, whose materials are written on the workstation, which has no compiler; every step here runs on alpha01 with the owner's yes (OQ-130).

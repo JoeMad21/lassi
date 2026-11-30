@@ -1,0 +1,5 @@
+# The tt-par translations task P17.75 profiles on the Wormhole cards (profile.py --candidates): exact matches on
+# ttsim from sweep22 whose host-compute guard is False, from the read-only inventory of tt-par trial files. None yet:
+# no tt-par translation matched its reference in sweep22's first three models (results/sweep22-20261117-193743).
+# A later commit adds a row for each new match. trial is relative to $LASSI_RUNS_ROOT/runs.
+order	suite	item	source	target	model	sweep	files_sha1	trial

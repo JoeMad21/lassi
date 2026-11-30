@@ -1,4 +1,4 @@
-# Device Profiles Of The Saved TT Translations (Task P17.65)
+# Device Profiles Of The Saved TT Translations (Tasks P17.65 And P17.75)
 
 The owner asked on 2026-11-16: "I want to utilize Tracy to understand if our program translations on Tenstorrent
 are promising." This kit runs every saved translation that passed exactly on ttsim once on the Wormhole cards, with
@@ -11,10 +11,13 @@ capture server. The raw device log of every card run is kept, so a timeline can 
 
 ## Who Starts It
 
-The owner (OQ-127). Every card is in an identity IOMMU domain (rx 20261116-161608-exec-0f2e), in which a program
-on a card can reach host memory through the card's DMA (OQ-078), so no agent launches a model-generated program on
-the cards (lassi.executors.tt_silicon, Known limits). Agent Rule 9 holds: one placement at a time, each program one
-run, a pause between runs.
+The owner (OQ-127). For the window of 2026-11-30 the owner chose to have an agent start it, with visible_card 0
+(OQ-132); that waives Agent Rule 9's "a human starts" clause for that window alone. Every card is in an identity IOMMU
+domain (rx 20261116-161608-exec-0f2e), in which a program on a card can reach host memory through the card's DMA
+(OQ-078), and every card's node stays bound even with visible_card 0, so the exposure the owner accepts covers every
+card. lassi.executors.tt_silicon (Known limits) says agents do not launch model-generated programs on the cards in that
+domain; OQ-132 is the owner's exception to it. The rest of Agent Rule 9 holds: one placement at a time, each program
+one run, a pause between runs.
 
 ## What Runs, In Order
 
@@ -34,6 +37,12 @@ run, a pause between runs.
    kernels), then gpt-oss-120b's tt-pairs-v0 host programs (the item's tracked kernels). Before an item's first
    translation, its C++ program runs once on the host CPU, and its tracked TT reference, when it has one, runs once
    on the cards. bale-v0-tt has no TT reference; its C++ program is the reference.
+
+With `--references FILE` (task P17.75), each reference-only item the file lists (header `suite`, `item`, `target`;
+references-ttpar.tsv lists tt-par-v0's ten) runs its C++ program on the host CPU and its tracked TT reference on the
+cards right after the qualification, whether or not a translation of it is listed, so its device time and cores exist
+beside its translations'. `--candidates FILE` replaces candidates.tsv (candidates-ttpar.tsv: tt-par translations
+that matched on ttsim and compute on the device), and `--task` names the task in provenance.json (default P17.65).
 
 Each program is built again from its saved files with the pinned toolchains, on the item's held-out inputs, and
 judged by binary_io against the C++ outputs under the item's declared tolerance; a translation is also compared
@@ -76,6 +85,10 @@ quarantine marker that a person must clear:
     uv run tools/rx.py job start --big --name tracy --timeout 9000 -- 'uv run python plans/runs/tracy/profile.py --minutes 120'
     uv run tools/rx.py job tail <job id> -n 80
 
+The tt-par run (task P17.75): the ten references, then any tt-par translation in candidates-ttpar.tsv:
+
+    uv run tools/rx.py job start --big --name tracy-ttpar --timeout 7800 -- 'uv run python plans/runs/tracy/profile.py --minutes 100 --references plans/runs/tracy/references-ttpar.tsv --candidates plans/runs/tracy/candidates-ttpar.tsv --task P17.75'
+
 The run prints its report folder, $LASSI_RUNS_ROOT/tracy/<stamp>/report. Afterwards, pull the job's provenance and
 the report (records, summary, profiler files; the builds stay on alpha01):
 
@@ -85,8 +98,8 @@ the report (records, summary, profiler files; the builds stay on alpha01):
 ## The Report
 
 - provenance.json: the commit and its clean state, the tt-metal and gcc pins, the cards' device line (each card's
-  serial, firmware, and IOMMU group and type; the driver; tt-metal 5280a9cf-tracy), the host CPU, the date, and the
-  candidates file's sha256.
+  serial, firmware, and IOMMU group and type; the driver; tt-metal 5280a9cf-tracy), the host CPU, the date, the
+  candidates file's sha256, the task, and the references file with its sha256 (both null without --references).
 - records.jsonl: one record per step, written as the step ends: its status (ran, skipped, build-failed, error),
   whether it passed, exit status, hang, wall time, per-output oracle statistics (and against the TT reference), the
   device timing, the profiler files kept, and the streams' tails. The last record of a stopped run says why.

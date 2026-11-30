@@ -1,0 +1,16 @@
+# The reference-only items of task P17.75's card run (plans/runs/tracy/profile.py --references): tt-par-v0's ten
+# tracked TT references, each run once on card 0 after its C++ program runs on the host CPU, so each has a device
+# time and a core count on the cards beside its translations'. The five development items come first, then the five
+# held-out items (split eval), whose rows are evaluation results read for no prompt, skeleton, or correction work
+# (Agent Rule 5). All ten passed on ttsim (results/tt-par-v0-ttsim; rx 20261117-193129-ttpar-check-0e04).
+suite	item	target
+tt-par-v0	vecadd_multi_core	tt
+tt-par-v0	vecadd_sharding	tt
+tt-par-v0	pad_multi_core	tt
+tt-par-v0	matmul_multicore_reuse	tt
+tt-par-v0	matmul_multicore_reuse_mcast	tt
+tt-par-v0	row_sum	tt
+tt-par-v0	col_max	tt
+tt-par-v0	transpose_2d	tt
+tt-par-v0	row_softmax	tt
+tt-par-v0	col_scale	tt

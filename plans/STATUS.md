@@ -224,5 +224,5 @@ A phase marked BLOCKED stays blocked until the owner records in its Note that th
 | P17.72 | DONE | Prompt sets with the parallel goal and the multi-core calls (opt-in) | P17.68 | tt-host-v2 and tt-kh-v1: the grid goal and the multi-core calls, opt-in; tests pin the edits; steered by no held-out item |
 | P17.73 | READY | A single-core correction (opt-in) | P17.68,P17.70,P17.72 |  |
 | P17.74 | OWNER | tt-par sweeps on ttsim: the development ladder, then the frozen held-out run | P17.67,P17.68,P17.69,P17.70,P17.71,P17.72,P17.73,P17.76 | sweep22 ran three of six models (job 20261117-193743-sweep22-8f46; results/sweep22-20261117-193743): none matched; the last three wait on OQ-131, the correction rungs on P17.73, the held-out run on the full ladder |
-| P17.75 | OWNER | Card profiles of the tt-par translations | P17.74 | the owner starts card runs (OQ-127) |
+| P17.75 | ACTIVE | Card profiles of the tt-par translations | P17.74 | OQ-132: an agent starts the card run in the window of 2026-11-30; kit gains --references (references-ttpar.tsv) and --task |
 | P17.76 | DONE | tt-par-v0's programs built and checked on ttsim | P17.67,P17.68 | all ten references pass on ttsim (S5; rx 20261117-193129-ttpar-check-0e04); leak test built half passes in three slots; core counts 72 or 56 of 80 (rx 20261117-204246-count-cores-1bc8, results/tt-par-v0-ttsim/reference-cores) |
