@@ -45,14 +45,6 @@ What slowed work down, and the practice that avoids it next time. Read this befo
 - The build chain moves to /mnt/nvme10/shrec-shared (owner, 2026-11-11, OQ-124): "I want to move our entire build chain for this project and other projects in the server into /mnt/nvme10/shrec-shared Everything from model weights (huggingface cache) to dependencies should go in there." The shared layer (hf, toolchains, venvs, cache) sits at its top and LASSI's tree under /mnt/nvme10/shrec-shared/lassi; links at the old paths under /mnt/nvme10/joseph_ufl keep embedded paths working (task P17.63).
 - The window of 2026-11-12, 00:00 to 05:00 EST (owner, about 23:25 EST on 2026-11-11): "I booked you 12am-5am EST. Go ahead and do more tests with BALE. I want BALE applications converted from C++ to TT-Metallium. You were able to do three applications, I want more of the BALE applications ready. Run them on the 30B models and if we have time, we'll do the other models." (task P17.64; sweep21).
 
-- A window is lost when the session that runs it sleeps (2026-11-30): the owner approved the window of 2026-11-30
-  22:00 to 2026-12-01 06:00 EST (OQ-136) and went to bed; the laptop session scheduled its start and its 10-minute
-  checks as wake-ups of an idle session, and none fired until 09:33 the next morning, so no rx command ran and the
-  whole window went unused (plans/runs/2026-11-30-night.md). The cause is unverified (suspend, or the editor pausing
-  an idle session; VS Code runs there as a Flatpak). Before the owner leaves, confirm the machine will not suspend,
-  and have the window's first job start with its own deadline as soon as the window opens, so the host work does
-  not depend on the session waking.
-
 ## Audits and the bible
 
 - Most audit FAILs in P2 and P4 were bible or docstring text that claimed more than the code does (P2.9 refusal paths, P4.7 preset strictness and error format, P4.1 CI coverage). Write the bible text after the code, from the code, and check each claim against a line of code or a spike line before sending the audit.
@@ -159,3 +151,10 @@ What slowed work down, and the practice that avoids it next time. Read this befo
 - A change to assets/bench/tt-pairs-v0.yaml changes the suite_sha256 recorded in assets/examples/tt-examples-v0/MANIFEST.yaml, assets/examples/tt-kh-examples-v0/MANIFEST.yaml, and assets/train/tt-train-v0/manifest.json; update all three in the same commit (2026-10-27 window). P17.42 (37c0cf4) added work counts to the suite and left the old hash, every test passed, and on alpha01 the kh examples' rebuild rewrote one manifest line, so run-suite.sh left out all six sweep9 recipes. It said so only in the job's own output.log, which `suite.py pull` did not keep until 2026-10-29.
 - The workstation has no LASSI Ubuntu 22.04 distro yet (`wsl -l -v` lists Ubuntu-24.04 and docker-desktop, 2026-10-29), so P17.43's cross-checks of the new bale programs ran in the shared Ubuntu-24.04 with its g++ 13.3.0 and are exploratory, a one-off. Whether quick program checks may run there is the owner's call (AGENTS.md, Local Execution); until then a result is cited only from the build host with the pinned g++.
 - Set run-passes.sh's --max-passes from the window, not the default 8 (2026-11-02 window): sweep18's passes took 1512 to 2047 s, so rx 20261101-214439-suite18-7433 ended after its eighth pass at 06:58:33 EST with 76 minutes left to the 08:15 deadline, and passes 9 and 10 needed a second job started by hand (rx 20261102-035924-suite18b-75cd). The gate runs one big job at a time, so a follow-on cannot be queued while the first runs, and with no session awake that time would have gone unused. Pass the window's length over the shortest expected pass, rounded up; --min-left still keeps a pass from starting when it cannot fit.
+- A window is lost when the session that runs it sleeps (2026-11-30): the owner approved the window of 2026-11-30
+  22:00 to 2026-12-01 06:00 EST (OQ-136) and went to bed; the laptop session scheduled its start and its 10-minute
+  checks as wake-ups of an idle session, and none fired until 09:33 the next morning, so no rx command ran and the
+  whole window went unused (plans/runs/2026-11-30-night.md). The cause is unverified (suspend, or the editor pausing
+  an idle session; VS Code runs there as a Flatpak). Before the owner leaves, confirm the machine will not suspend,
+  and have the window's first job start with its own deadline as soon as the window opens, so the host work does
+  not depend on the session waking.
