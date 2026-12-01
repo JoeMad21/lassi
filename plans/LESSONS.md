@@ -45,6 +45,14 @@ What slowed work down, and the practice that avoids it next time. Read this befo
 - The build chain moves to /mnt/nvme10/shrec-shared (owner, 2026-11-11, OQ-124): "I want to move our entire build chain for this project and other projects in the server into /mnt/nvme10/shrec-shared Everything from model weights (huggingface cache) to dependencies should go in there." The shared layer (hf, toolchains, venvs, cache) sits at its top and LASSI's tree under /mnt/nvme10/shrec-shared/lassi; links at the old paths under /mnt/nvme10/joseph_ufl keep embedded paths working (task P17.63).
 - The window of 2026-11-12, 00:00 to 05:00 EST (owner, about 23:25 EST on 2026-11-11): "I booked you 12am-5am EST. Go ahead and do more tests with BALE. I want BALE applications converted from C++ to TT-Metallium. You were able to do three applications, I want more of the BALE applications ready. Run them on the 30B models and if we have time, we'll do the other models." (task P17.64; sweep21).
 
+- A window is lost when the session that runs it sleeps (2026-11-30): the owner approved the window of 2026-11-30
+  22:00 to 2026-12-01 06:00 EST (OQ-136) and went to bed; the laptop session scheduled its start and its 10-minute
+  checks as wake-ups of an idle session, and none fired until 09:33 the next morning, so no rx command ran and the
+  whole window went unused (plans/runs/2026-11-30-night.md). The cause is unverified (suspend, or the editor pausing
+  an idle session; VS Code runs there as a Flatpak). Before the owner leaves, confirm the machine will not suspend,
+  and have the window's first job start with its own deadline as soon as the window opens, so the host work does
+  not depend on the session waking.
+
 ## Audits and the bible
 
 - Most audit FAILs in P2 and P4 were bible or docstring text that claimed more than the code does (P2.9 refusal paths, P4.7 preset strictness and error format, P4.1 CI coverage). Write the bible text after the code, from the code, and check each claim against a line of code or a spike line before sending the audit.
