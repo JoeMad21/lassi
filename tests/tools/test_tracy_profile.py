@@ -1557,3 +1557,58 @@ def test_provenance_records_include_mismatch(tracy: ModuleType, tmp_path: Path, 
 def test_main_hands_include_mismatch_on(tracy: ModuleType) -> None:
     """main must pass --include-mismatch on to the run; it opens devices, so only its text is read here."""
     assert "include_mismatch" in inspect.getsource(tracy.main)
+
+
+# ---------------------------------------------------------------------------
+# The command line: --visible-cards (OQ-134; lassi.executors.tt_silicon visible_cards)
+
+
+def test_the_command_line_defaults_to_no_visible_cards_so_card_0_alone_stands(tracy: ModuleType) -> None:
+    """Without --visible-cards every card run is on VISIBLE_CARD alone, exactly as before."""
+    assert tracy._arguments(["--minutes", "1"]).visible_cards is None
+    assert tracy._arguments(["--dry-run"]).visible_cards is None
+
+
+@pytest.mark.parametrize(("text", "cards"), [("0", [0]), ("0,1", [0, 1]), ("3,1", [3, 1]), ("0,1,2,3", [0, 1, 2, 3])],
+                         ids=["one", "two", "order-kept", "four"])
+def test_the_command_line_takes_a_set_of_visible_cards(tracy: ModuleType, text: str, cards: list[int]) -> None:
+    assert tracy._arguments(["--minutes", "1", "--visible-cards", text]).visible_cards == cards
+    assert tracy.parse_cards(text) == cards
+
+
+@pytest.mark.parametrize("text", ["", ",", "0,", "a", "0,a", "-1", "0,0", "1.5", " 0", "0 ,1", "+1"],
+                         ids=["empty", "comma", "trailing", "letter", "letter-later", "negative", "repeat", "float",
+                              "space", "inner-space", "plus"])
+def test_parse_cards_refuses_anything_but_distinct_card_numbers(tracy: ModuleType, text: str) -> None:
+    with pytest.raises(ValueError) as caught:
+        tracy.parse_cards(text)
+    assert "card" in str(caught.value), str(caught.value)
+    with pytest.raises(SystemExit):
+        tracy._arguments(["--minutes", "1", "--visible-cards", text])
+
+
+def test_provenance_records_the_visible_cards(tracy: ModuleType, tmp_path: Path) -> None:
+    plain = tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), tracy._arguments(["--minutes", "1"]))
+    assert plain["visible_cards"] is None, "no set of cards: the executor ran on VISIBLE_CARD alone"
+    args = tracy._arguments(["--minutes", "1", "--visible-cards", "0,1"])
+    assert tracy.provenance(CARD, CPU, synthetic_candidates(tmp_path), args)["visible_cards"] == [0, 1]
+
+
+@pytest.mark.parametrize(("cards", "shown"), [(None, {"visible_card": 0}), ([0, 1], {"visible_cards": [0, 1]}),
+                                              ((2,), {"visible_cards": [2]})], ids=["default", "two", "one"])
+def test_card_executor_shows_card_0_alone_or_the_set_given(tracy: ModuleType, cards: Any,
+                                                           shown: dict[str, Any]) -> None:
+    """The executor always has the device profiler on, and exactly one of visible_card and visible_cards."""
+    built: list[dict[str, Any]] = []
+
+    def factory(**settings: Any) -> str:
+        built.append(settings)
+        return "SYNTHETIC executor"
+
+    assert tracy.card_executor(factory, cards) == "SYNTHETIC executor"
+    assert built == [{"hugepages": "private-per-run", "reset_filter": True, "device_profiler": "kernel", **shown}]
+
+
+def test_main_hands_the_visible_cards_to_the_executor(tracy: ModuleType) -> None:
+    """main builds the executor through card_executor with --visible-cards; it opens devices, so only its text."""
+    assert "card_executor(TtSiliconExecutor, args.visible_cards)" in inspect.getsource(tracy.main)

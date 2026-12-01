@@ -552,8 +552,9 @@ TT_PROFILER_NAMES = (
     "TT_METAL_PROFILER_DISABLE_PUSH_TO_TRACY",
     "TT_METAL_PROFILER_DIR",
 )
-# UMD's card list, which only the tt_silicon executor sets, with visible_card (task P17.66): UMD reads it as
-# /dev/tenstorrent/<n> device numbers (umd pcie/pci_device.cpp:256-316; plans/spikes/tt-silicon-executor.md).
+# UMD's card list, which only the tt_silicon executor sets, with visible_card (task P17.66) or visible_cards (OQ-134,
+# the numbers joined by commas): UMD reads it as /dev/tenstorrent/<n> device numbers (umd pcie/pci_device.cpp:256-316;
+# plans/spikes/tt-silicon-executor.md).
 # SandboxSpec refuses it without a TenstorrentExposure, and a compile never holds it.
 TT_VISIBILITY_NAMES = ("TT_VISIBLE_DEVICES",)
 # HOME is never on ENVIRONMENT_NAMES. A program's SandboxSpec.environment may still set it, only to an absolute path

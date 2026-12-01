@@ -45,7 +45,24 @@ negative int is a ValueError naming the key before any host file is read; a
 number that names no card of the host is one once the cards are read. With
 all eight cards visible, tt-metal 5280a9cf's fabric setup aborted the first
 sandboxed card run (rx 20261116-192634-tracy-07f1); the 2026-10-23 smoke
-ran on card 0 alone.
+ran on card 0 alone. `visible_cards` (OQ-134) is optional too and names a
+set of cards, for a program over a mesh of more than one device: None, the
+default, leaves everything as visible_card says; a non-empty list or tuple
+of distinct non-negative ints, each a card's node number, sets
+TT_VISIBLE_DEVICES to them joined by commas in the order given, and
+device() names them; one card in it runs exactly as visible_card does.
+UMD splits the value into card-number tokens (umd common/utils.hpp:76;
+plans/spikes/tt-silicon-executor.md, Finding 1); that the separator is a
+comma is a reading of upstream practice, not checked at the pin
+(plans/runs/multicard/README.md, step a2, checks it).
+visible_card and visible_cards are mutually exclusive: setting both is a
+ValueError naming both, and an empty list, a repeated card, a bare int, a
+str, a set, or an entry that is not a non-negative int is a ValueError
+naming visible_cards, each before any host file is read; an entry that
+names no card of the host is one once the cards are read. Neither setting
+changes the lock, the poll, or the quarantine: every card's node stays
+bound, the one lock is held for every card, every pass-through card's pages
+are polled, and a marker names every card (Agent Rule 9).
 
 Construction reads the host under its root from file metadata (lstat,
 access(2), readlink(2), and directory listings) and sysfs or procfs text
@@ -153,11 +170,12 @@ lock or directory. Then, in order:
    the JIT cache and logs under <workdir>/@tt-silicon (RESERVED_DIR; no
    model file path may start with "@"), created before the run, no HOME,
    and nothing from the caller's environment. TT_VISIBLE_DEVICES stays
-   unset unless visible_card names a card (task P17.66; the sandbox allows
+   unset unless visible_card names a card or visible_cards a set of cards
+   (task P17.66 and OQ-134; the sandbox allows
    it only with a Tenstorrent exposure, TT_VISIBILITY_NAMES): with every
    node bound, UMD enumerates every numbered node whether it is set or
    unset (Finding 1) and setting it costs more opens of every node, but
-   only with it set does tt-metal keep to one card. The spec
+   only with it set does tt-metal keep to the cards it names. The spec
    and the sandbox command (sandbox_command) are built before item 6's
    marker, so a ValueError from either writes none.
 6. The quarantine (OQ-075 (3a)): right before the sandbox is called, the
@@ -677,17 +695,76 @@ def _check_card_named(visible_card: int | None, cards: Sequence[Card]) -> None:
         )
 
 
+def _is_card_number(value: object) -> bool:
+    """Return True when `value` is a non-negative int and not a bool: a card's node number."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _check_visible_cards(visible_cards: object) -> tuple[int, ...] | None:
+    """Return visible_cards as a tuple, or None; ValueError naming it unless it is distinct card numbers (OQ-134).
+
+    It must be None or a non-empty list or tuple of distinct non-negative
+    ints, none a bool; a bare int, a str, a set, or any other type is
+    refused, so a recipe's one card and its set of cards never mix.
+    """
+    if visible_cards is None:
+        return None
+    usage = (
+        "visible_cards must be None (as visible_card says) or a non-empty list of distinct card node numbers, "
+        "each a non-negative int (OQ-134)"
+    )
+    if not isinstance(visible_cards, (list, tuple)) or not visible_cards:
+        raise ValueError(f"{usage}; got {visible_cards!r}")
+    if not all(_is_card_number(card) for card in visible_cards):
+        raise ValueError(f"{usage}; got {visible_cards!r}")
+    if len(set(visible_cards)) != len(visible_cards):
+        raise ValueError(f"{usage}; got {visible_cards!r}, which names a card more than once")
+    return tuple(visible_cards)
+
+
+def _check_one_visibility(visible_card: object, visible_cards: object) -> None:
+    """Raise ValueError naming both settings when visible_card and visible_cards are both set (OQ-134)."""
+    if visible_card is not None and visible_cards is not None:
+        raise ValueError(
+            f"visible_card and visible_cards are mutually exclusive: set visible_card for one card or "
+            f"visible_cards for a set of cards, not both; got visible_card {visible_card!r} and visible_cards "
+            f"{visible_cards!r} (OQ-134)"
+        )
+
+
+def _check_cards_named(visible_cards: Sequence[int] | None, cards: Sequence[Card]) -> None:
+    """Raise ValueError naming visible_cards when one of its entries names none of the host's cards (OQ-134)."""
+    names = [card.name for card in cards]
+    missing = [str(card) for card in visible_cards or () if str(card) not in names]
+    if missing:
+        raise ValueError(
+            f"visible_cards names {', '.join(missing)}, no card of this host; its cards are "
+            f"{', '.join(names) or 'none'} (OQ-134)"
+        )
+
+
+def _visible_devices(visible_card: int | None, visible_cards: Sequence[int] | None) -> str | None:
+    """Return the TT_VISIBLE_DEVICES value the settings give: the card numbers joined by commas, or None."""
+    if visible_cards is not None:
+        return ",".join(str(card) for card in visible_cards)
+    return None if visible_card is None else str(visible_card)
+
+
 def program_environment(
-    tree: Path, workdir: Path, limits: Limits, visible_card: int | None = None
+    tree: Path, workdir: Path, limits: Limits, visible_card: int | None = None,
+    *, visible_cards: Sequence[int] | None = None,
 ) -> dict[str, str]:
     """Return a silicon program's environment in `workdir`: the ttsim row's settings without TT_METAL_SIMULATOR.
 
     TT_METAL_RUNTIME_ROOT is the pinned tree; the JIT cache and the logs are
     <workdir>/@tt-silicon/cache and <workdir>/@tt-silicon/logs; and
     TT_METAL_THREADCOUNT is limits.cpus. No HOME; TT_VISIBLE_DEVICES only
-    when `visible_card` is a card's number, then that number (task P17.66;
-    see the module docstring); the caller's environment is never read.
+    when `visible_card` is a card's number, then that number (task P17.66),
+    or when `visible_cards` is a set of card numbers, then those numbers
+    joined by commas in the order given (OQ-134), never both (ValueError);
+    see the module docstring. The caller's environment is never read.
     """
+    _check_one_visibility(visible_card, visible_cards)
     reserved = workdir / RESERVED_DIR
     environment = {
         "PATH": SANDBOX_PATH,
@@ -702,8 +779,9 @@ def program_environment(
         "TT_METAL_INSPECTOR_RPC": "0",
         "TT_METAL_THREADCOUNT": str(limits.cpus),
     }
-    if visible_card is not None:
-        environment["TT_VISIBLE_DEVICES"] = str(visible_card)
+    visible = _visible_devices(visible_card, visible_cards)
+    if visible is not None:
+        environment["TT_VISIBLE_DEVICES"] = visible
     return environment
 
 
@@ -939,8 +1017,10 @@ class TtSiliconExecutor:
     """Runs a TT host program on every Wormhole card of the host, only inside the sandbox (see the module docstring).
 
     The config keys are `hugepages`, `reset_filter`, and `device_profiler`,
-    each required with no default, `harness`, and `visible_card` (None by
-    default, or one card's node number; task P17.66). The keyword settings `hidden_roots`,
+    each required with no default, `harness`, `visible_card` (None by
+    default, or one card's node number; task P17.66), and `visible_cards`
+    (None by default, or a list of distinct card node numbers; OQ-134),
+    mutually exclusive with visible_card. The keyword settings `hidden_roots`,
     `toolchains`, and `sandbox` are the ttsim executor's (None means
     $LASSI_SCRATCH, $HOME, and $LASSI_SHARED; $LASSI_TOOLCHAINS; and a Sandbox with the
     default runner). The rest are seams for the tests: `root`, the host
@@ -959,7 +1039,9 @@ class TtSiliconExecutor:
 
     name = "tt_silicon"
     capabilities = frozenset({"runs_code", "sandboxed", SILICON})
-    config_keys = frozenset({"hugepages", "reset_filter", "device_profiler", "harness", "visible_card"})
+    config_keys = frozenset(
+        {"hugepages", "reset_filter", "device_profiler", "harness", "visible_card", "visible_cards"}
+    )
 
     def __init__(
         self,
@@ -969,6 +1051,7 @@ class TtSiliconExecutor:
         device_profiler: str | None = None,
         harness: str | None = None,
         visible_card: int | None = None,
+        visible_cards: Sequence[int] | None = None,
         hidden_roots: Sequence[str] | None = None,
         toolchains: str | None = None,
         sandbox: Sandbox | None = None,
@@ -990,6 +1073,8 @@ class TtSiliconExecutor:
         _check_settings(hugepages, reset_filter)
         _check_profiler(device_profiler)
         _check_visible_card(visible_card)
+        self.visible_cards: tuple[int, ...] | None = _check_visible_cards(visible_cards)
+        _check_one_visibility(visible_card, visible_cards)
         self.visible_card: int | None = visible_card
         if isinstance(hidden_roots, (str, os.PathLike)):
             raise ValueError(f"hidden_roots must be a sequence of paths, got {hidden_roots!r}")
@@ -1013,6 +1098,7 @@ class TtSiliconExecutor:
         _check_nodes(self.root, names, access)
         self.cards: tuple[Card, ...] = tuple(_read_card(self.root, name, link) for name in names)
         _check_card_named(self.visible_card, self.cards)
+        _check_cards_named(self.visible_cards, self.cards)
         self.pass_through: int = sum(1 for card in self.cards if not card.dma)
         self.driver: str = _driver_version(self.root)
         _check_host(self.root, len(self.cards), self.pass_through)
@@ -1024,8 +1110,10 @@ class TtSiliconExecutor:
         <s>, firmware bundle <b>, ARC firmware <a>, IOMMU group 135
         identity; card 1 ...; tenstorrent driver <v>; tt-metal
         5280a9cf-tracy", with "; run on card <n> alone (TT_VISIBLE_DEVICES=<n>)"
-        appended when visible_card is set (task P17.66): one line of printable
-        ASCII. It reads no file and starts no process.
+        appended when visible_card is set (task P17.66), or "; run on cards
+        <a>, <b> alone (TT_VISIBLE_DEVICES=<a>,<b>)" when visible_cards names
+        more than one (OQ-134; one card reads as visible_card does): one line
+        of printable ASCII. It reads no file and starts no process.
         """
         cards = "; ".join(
             f"card {card.name} serial {card.serial}, firmware bundle {card.bundle}, ARC firmware {card.arc}, "
@@ -1036,8 +1124,10 @@ class TtSiliconExecutor:
             f"Tenstorrent Wormhole {CARD_TYPE} x {len(self.cards)} (silicon): {cards}; tenstorrent driver "
             f"{self.driver}; tt-metal {pin_files.recorded_version(self.pins[TT_METAL_PIN])}"
         )
-        if self.visible_card is not None:
-            text += f"; run on card {self.visible_card} alone (TT_VISIBLE_DEVICES={self.visible_card})"
+        shown = self.visible_cards or ((self.visible_card,) if self.visible_card is not None else ())
+        if shown:
+            cards = f"card {shown[0]}" if len(shown) == 1 else "cards " + ", ".join(str(card) for card in shown)
+            text += f"; run on {cards} alone (TT_VISIBLE_DEVICES={_visible_devices(None, shown)})"
         return printable(" ".join(text.split()))
 
     def run(self, artifact: Path, inputs: Sequence[str], limits: Limits) -> RunResult:
@@ -1235,7 +1325,9 @@ class TtSiliconExecutor:
             hugepages=None if run_dir is None else PurePosixPath(HUGEPAGE_POINT) / run_dir,
             reset_filter=self.reset_filter,
         )
-        environment = program_environment(mounts.tree, workdir, limits, self.visible_card)
+        environment = program_environment(
+            mounts.tree, workdir, limits, self.visible_card, visible_cards=self.visible_cards
+        )
         if self.device_profiler == "kernel":
             environment.update(tt_profiler.profiler_environment(workdir / RESERVED_DIR / PROFILER_DIR))
         return SandboxSpec(

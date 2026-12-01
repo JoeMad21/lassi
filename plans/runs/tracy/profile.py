@@ -13,7 +13,8 @@ whether or not a translation of it is listed, so a reference's device time exist
 
 Each saved translation in plans/runs/tracy/candidates.tsv (an exact match on ttsim, written by a served model) is
 built again with its target's toolchain, at the pinned tt-metal built with Tracy, and run once on the cards through
-the sandboxed tt_silicon executor with device_profiler kernel and visible_card VISIBLE_CARD (card 0 alone), which
+the sandboxed tt_silicon executor with device_profiler kernel and visible_card VISIBLE_CARD (card 0 alone; with
+--visible-cards, the executor's visible_cards instead: OQ-134, card_executor), which
 reads tt-metal's device profiler: the device kernel time of every program the run launched, at the AICLK the cards
 reported. Before an item's first translation,
 its C++ program runs once on the host CPU in the sandbox (the outputs every TT run is judged against, and a host CPU
@@ -61,7 +62,9 @@ TOOLCHAIN = {"cpp": "gcc-native", "tt": "ttmetal-host", "ttkh": "ttmetal-host"}
 PURPOSE = "eval"  # an evaluation run (lassi.core.stages PURPOSE; Agent Rule 5)
 # The one card every card run uses (TT_VISIBLE_DEVICES; task P17.66): with all eight cards visible, tt-metal's fabric
 # control plane aborted the loopback reference (rx 20261116-192634-tracy-07f1); the smoke ran on card 0 alone.
+# --visible-cards (OQ-134) replaces it with a set of cards, the executor's visible_cards.
 VISIBLE_CARD = 0
+_CARD = re.compile(r"[0-9]+")
 REPO = Path(__file__).resolve().parents[3]
 CANDIDATES = REPO / "plans" / "runs" / "tracy" / "candidates.tsv"
 _SHA = re.compile(r"[0-9a-f]{10}")
@@ -177,6 +180,21 @@ def read_references(path: Path) -> list[tuple[str, str, str]]:
     if not header_seen:
         raise ValueError(f"{path}: line 1: no header line {chr(9).join(REFERENCE_COLUMNS)!r}")
     return rows
+
+
+def parse_cards(text: str) -> list[int]:
+    """Return the card numbers of a comma-separated list such as "0,1", in the order given (OQ-134).
+
+    Each entry is a decimal card node number with no sign or space, and no
+    card may appear twice; anything else is a ValueError naming the text.
+    """
+    entries = text.split(",")
+    if not all(_CARD.fullmatch(entry) for entry in entries):
+        raise ValueError(f"visible cards must be card numbers joined by commas, such as 0,1; got {text!r}")
+    cards = [int(entry) for entry in entries]
+    if len(set(cards)) != len(cards):
+        raise ValueError(f"visible cards must name each card once; got {text!r}")
+    return cards
 
 
 def files_digest(files: Mapping[str, str]) -> str:
@@ -668,6 +686,18 @@ class CardWorld:
         return kept
 
 
+def card_executor(factory: Callable[..., Any], visible_cards: Sequence[int] | None) -> Any:
+    """Return the card runs' tt_silicon executor from `factory`: card VISIBLE_CARD alone, or `visible_cards` (OQ-134).
+
+    Every card run has the device profiler on (device_profiler kernel), the
+    run's own hugepage directory, and the reset filter.
+    """
+    settings: dict[str, Any] = {"hugepages": "private-per-run", "reset_filter": True, "device_profiler": "kernel"}
+    if visible_cards is None:
+        return factory(**settings, visible_card=VISIBLE_CARD)
+    return factory(**settings, visible_cards=list(visible_cards))
+
+
 def _limits(memory_mb: int) -> Any:
     """Return a run's limits: 300 s of wall time, `memory_mb` of memory, 16 CPUs (sweep10-si's card memory)."""
     from lassi.core.interfaces import Limits
@@ -700,7 +730,7 @@ def provenance(card: Any, cpu: Any, candidates: Path, args: argparse.Namespace) 
         "candidates": str(candidates.relative_to(REPO)) if candidates.is_relative_to(REPO) else str(candidates),
         "candidates_sha256": hashlib.sha256(candidates.read_bytes()).hexdigest(),
         "minutes": args.minutes, "pause_s": args.pause, "budget_s": args.budget, "limit": args.limit,
-        "include_mismatch": args.include_mismatch,
+        "include_mismatch": args.include_mismatch, "visible_cards": args.visible_cards,
     }
 
 
@@ -736,6 +766,8 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
                         help="seconds a step needs to start (default 420: a build, the pause, a 300 s run)")
     parser.add_argument("--limit", type=int, help="only the first N candidates")
     parser.add_argument("--dry-run", action="store_true", help="read and check the candidates; build and run nothing")
+    parser.add_argument("--visible-cards", type=parse_cards,
+                        help="card numbers joined by commas, such as 0,1, in place of card 0 alone (OQ-134)")
     args = parser.parse_args(argv)
     if not args.dry_run and (args.minutes is None or args.minutes <= 0):
         parser.error("--minutes is required (a positive number) unless --dry-run")
@@ -760,9 +792,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     world.cpu = NativeExecutor()
     try:
-        world.card = TtSiliconExecutor(
-            hugepages="private-per-run", reset_filter=True, device_profiler="kernel", visible_card=VISIBLE_CARD
-        )
+        world.card = card_executor(TtSiliconExecutor, args.visible_cards)
     except Exception as error:  # noqa: BLE001 - DeviceUnavailable or a refused setting: nothing runs
         print(f"tracy profile: the tt_silicon executor refused the cards: {type(error).__name__}: {error}", flush=True)
         return STOPPED

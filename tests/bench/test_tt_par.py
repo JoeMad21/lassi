@@ -73,6 +73,9 @@ TRAIN_SPEC = REPO / "assets" / "train" / "tt-train-v0" / "dataset.yaml"
 SPIKE = REPO / "plans" / "spikes" / "tt-par-upstream.md"
 HARNESS = "assets/harness/c/lassi_io.h"
 HEADER_NAMES = ("P17.67", "P17.68", "OQ-129")
+# The reference-only mesh versions written beside an item's TT reference (OQ-134), which no manifest lists; the
+# multi-card kit runs them (plans/runs/multicard/mesh.py; tests/tools/test_multicard_mesh.py checks each one).
+MESH_VARIANTS = {"vecadd_multi_core": ("tt/vecadd_multi_core_mesh.cpp",)}
 # The five development items the owner chose on 2026-11-17 (OQ-129, "All five, resized").
 DEV_ITEMS = (
     "matmul_multicore_reuse",
@@ -443,11 +446,12 @@ def test_a_tt_support_kernel_is_upstream_by_path_and_the_spikes_sha256(item: str
 
 @pytest.mark.parametrize("item", DEV_ITEMS)
 def test_no_tracked_file_of_a_dev_item_is_an_upstream_file(item: str) -> None:
-    """The item's directory holds only its two programs, and none bears a listed kernel's name or bytes."""
+    """The item's directory holds only its two programs and mesh versions, none with a listed kernel's name or bytes."""
     found = suite().items[item]
     root = PROGRAMS / item
     tracked = sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
-    expected = sorted(f"{language}/{found.languages[language].files[0]}" for language in LANGUAGES)
+    expected = sorted([*(f"{language}/{found.languages[language].files[0]}" for language in LANGUAGES),
+                       *MESH_VARIANTS.get(item, ())])
     assert tracked == expected, f"{item}: files {tracked}"
     names = {PurePosixPath(path).name for path in KERNEL_SHA256}
     digests = set(KERNEL_SHA256.values())

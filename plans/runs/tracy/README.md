@@ -44,6 +44,11 @@ cards right after the qualification, whether or not a translation of it is liste
 beside its translations'. `--candidates FILE` replaces candidates.tsv (candidates-ttpar.tsv: tt-par translations
 that matched on ttsim and compute on the device), and `--task` names the task in provenance.json (default P17.65).
 
+`--visible-cards 0,1` (OQ-134) builds the executor with that set of cards (its visible_cards, TT_VISIBLE_DEVICES=0,1)
+in place of card 0 alone; without it every card run stays on card 0 alone, and provenance.json records the set (null
+without it). Every program here opens one device, so the option is for multi-device programs
+(plans/runs/multicard/README.md).
+
 `--include-mismatch` (task P17.75) waits on the owner's answer to OQ-135 and is off by default: it would also run a
 candidate whose saved trial's final attempt ran to S5 on ttsim with wrong output, which widens the DMA exposure
 OQ-132 accepted. The stage, the host-compute guard, and the files digest are still checked, and each candidate's

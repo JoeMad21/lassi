@@ -37,6 +37,21 @@ The interface these tests assume, which task P17.16 adds:
   October smoke runs passed with TT_VISIBLE_DEVICES=0
   (plans/runs/tt-silicon/smoke.py; plans/spikes/tt-silicon-executor.md,
   Finding 1: UMD reads the value as /dev/tenstorrent/<n> numbers).
+- visible_cards (OQ-134), default None: a set of cards in place of one,
+  for a program over a mesh of more than one device. None leaves
+  everything as visible_card says; a non-empty list or tuple of distinct
+  non-negative ints, each naming one of the host's cards, sets
+  TT_VISIBLE_DEVICES to the numbers joined by commas in the order given,
+  while the exposure still binds every card's node, and device() ends with
+  "; run on cards <a>, <b> alone (TT_VISIBLE_DEVICES=<a>,<b>)" ("; run on
+  card <n> alone (TT_VISIBLE_DEVICES=<n>)" for one card, exactly as
+  visible_card <n> gives, environment included). Anything else (an empty
+  list, a repeated card, a bool, a str, a float, a negative int, a bare
+  int, a set) is a ValueError naming visible_cards before any host file is
+  read, and so is setting both visible_card and visible_cards; a card that
+  is not the host's is one once the cards are read. The lock, the poll,
+  and the quarantine are unchanged: one lock for every card, every card's
+  pages polled, and every card named in a marker (Agent Rule 9).
 - Keyword settings for the runner and tests, as the gpu executor has
   them: harness, hidden_roots, toolchains, and sandbox (the native
   executor's); root, the host root every host path is read under (default
@@ -213,12 +228,12 @@ LIMITS = Limits(wall_s=2.5, memory_mb=256, cpus=2)
 INPUTS = ["--size", "8"]
 CAPABILITIES = frozenset({"runs_code", "sandboxed", "silicon"})
 # device_profiler, off or kernel, joined the settings with task P17.42 (tests/executors/test_tt_silicon_timing.py),
-# and visible_card, the one card UMD is shown, with task P17.66.
-CONFIG_KEYS = frozenset({"hugepages", "reset_filter", "device_profiler", "visible_card", "harness"})
+# visible_card, the one card UMD is shown, with task P17.66, and visible_cards, a set of cards, with OQ-134.
+CONFIG_KEYS = frozenset({"hugepages", "reset_filter", "device_profiler", "visible_card", "visible_cards", "harness"})
 KEYWORDS = frozenset(
     {
-        "hugepages", "reset_filter", "device_profiler", "visible_card", "harness", "hidden_roots", "toolchains",
-        "sandbox", "root", "access", "owner", "link", "uid", "clock", "sleep", "flock",
+        "hugepages", "reset_filter", "device_profiler", "visible_card", "visible_cards", "harness", "hidden_roots",
+        "toolchains", "sandbox", "root", "access", "owner", "link", "uid", "clock", "sleep", "flock",
     }
 )  # fmt: skip
 MISSING = object()
@@ -488,6 +503,7 @@ def test_registered_as_executor_tt_silicon_with_its_capabilities(module: ModuleT
     assert entry.capabilities == CAPABILITIES, "runs_code, sandboxed, and silicon; never simulator or takes_device"
     assert entry.config_keys == CONFIG_KEYS, "every card is exposed (OQ-072); visible_card names the one UMD opens"
     assert "visible_card" in module.TtSiliconExecutor.config_keys, "task P17.66"
+    assert "visible_cards" in module.TtSiliconExecutor.config_keys, "OQ-134: a set of cards, from a recipe"
     assert module.TtSiliconExecutor.name == "tt_silicon"
     assert not callable(getattr(module.TtSiliconExecutor, "framework", None)), "it runs a built program, no framework"
 
@@ -519,6 +535,7 @@ def test_the_constructor_takes_the_two_settings_and_keyword_seams(module: Module
     assert params["flock"].default is None, "None means fcntl.flock, imported only when a lock is taken"
     assert all(params[name].default is None for name in ("harness", "hidden_roots", "toolchains", "sandbox"))
     assert params["visible_card"].default is None, "every card is shown to UMD unless a recipe names one"
+    assert params["visible_cards"].default is None, "no set of cards unless a recipe names one (OQ-134)"
     assert list(inspect.signature(module.TtSiliconExecutor.run).parameters) == ["self", "artifact", "inputs", "limits"]
 
 
@@ -605,6 +622,49 @@ def test_visible_card_must_be_a_card_number_before_any_host_file_is_read(
         )
     assert "visible_card" in str(caught.value), str(caught.value)
     assert access.asked == [] and owners.asked == [], "the setting is refused before any host file is read"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [[], (), [0, 0], [1, 0, 1], [True], [False, 1], [-1], [0, -2], ["0"], [0.0], [1.5], [None], [[0]], "0,1", "0",
+     0, 3, True, {0, 1}, {0: 1}, b"0"],
+    ids=["empty-list", "empty-tuple", "repeat", "repeat-later", "bool", "bool-first", "negative", "negative-later",
+         "text-card", "float-zero", "float", "none-card", "nested", "text-list", "text", "bare-zero", "bare-int",
+         "bare-bool", "set", "mapping", "bytes"],
+)  # fmt: skip
+def test_visible_cards_must_be_distinct_card_numbers_before_any_host_file_is_read(
+    module: ModuleType, tmp_path: Path, value: Any
+) -> None:
+    empty = tmp_path / "empty"
+    access, owners = Access(empty), Owners(empty)
+    settings: dict[str, Any] = {
+        "hugepages": PRIVATE_PER_RUN, "reset_filter": True, "device_profiler": "off", "visible_cards": value,
+    }  # fmt: skip
+    with pytest.raises(ValueError) as caught:
+        module.TtSiliconExecutor(
+            **settings, root=empty, access=access, owner=owners, uid=4100, sandbox=ExplodingSandbox()
+        )
+    assert "visible_cards" in str(caught.value), str(caught.value)
+    assert access.asked == [] and owners.asked == [], "the setting is refused before any host file is read"
+
+
+@pytest.mark.parametrize(("card", "cards"), [(0, [0]), (0, [1]), (2, [0, 1])], ids=["same", "other", "set"])
+def test_visible_card_and_visible_cards_together_are_refused_before_any_host_file_is_read(
+    module: ModuleType, tmp_path: Path, card: int, cards: list[int]
+) -> None:
+    empty = tmp_path / "empty"
+    access, owners = Access(empty), Owners(empty)
+    settings: dict[str, Any] = {
+        "hugepages": PRIVATE_PER_RUN, "reset_filter": True, "device_profiler": "off", "visible_card": card,
+        "visible_cards": cards,
+    }  # fmt: skip
+    with pytest.raises(ValueError) as caught:
+        module.TtSiliconExecutor(
+            **settings, root=empty, access=access, owner=owners, uid=4100, sandbox=ExplodingSandbox()
+        )
+    message = str(caught.value)
+    assert "visible_card " in message and "visible_cards" in message, "the error names both settings: " + message
+    assert access.asked == [] and owners.asked == [], "the settings are refused before any host file is read"
 
 
 # ---------------------------------------------------------------------------
@@ -1091,6 +1151,133 @@ def test_a_visible_card_the_host_does_not_have_is_refused_before_the_program(
     assert "visible_card" in str(caught.value), str(caught.value)
     assert fake.calls == [], "nothing ran"
     assert markers(roots) == [] and flock.held_files(roots.locks) == []
+
+
+# ---------------------------------------------------------------------------
+# visible_cards (OQ-134): a set of cards shown to UMD, every card still bound, one lock for every card
+
+
+def cards_suffix(cards: Sequence[int]) -> str:
+    """Return the text device() ends with when visible_cards is `cards` (more than one card)."""
+    listed = ", ".join(str(card) for card in cards)
+    return f"; run on cards {listed} alone (TT_VISIBLE_DEVICES={','.join(str(card) for card in cards)})"
+
+
+def test_visible_cards_none_leaves_tt_visible_devices_unset_and_the_device_line_as_it_was(
+    module: ModuleType, host: Host, install: Any, roots: Roots
+) -> None:
+    plain = build(module, host, sandbox=ExplodingSandbox())
+    executor, fake = silicon(module, host, install, visible_cards=None)
+    executor.run(make_artifact(roots.runs), INPUTS, LIMITS)
+    (call,) = fake.calls
+    assert set(call.environment) == SILICON_NAMES, "no TT_VISIBLE_DEVICES without a visible card"
+    assert executor.device() == plain.device()
+
+
+@pytest.mark.parametrize(
+    ("cards", "text"),
+    [([0, 1], "0,1"), ((0, 1), "0,1"), ([2, 5, 7], "2,5,7"), ([1, 0], "1,0"),
+     ([0, 1, 2, 3, 4, 5, 6, 7], "0,1,2,3,4,5,6,7")],
+    ids=["two", "tuple", "three", "order-kept", "all-eight"],
+)  # fmt: skip
+def test_visible_cards_show_umd_a_set_of_cards_while_every_card_stays_bound(
+    module: ModuleType, host: Host, install: Any, roots: Roots, cards: Sequence[int], text: str
+) -> None:
+    artifact = make_artifact(roots.runs)
+    plain, plain_fake = silicon(module, host, install)
+    plain.run(artifact, INPUTS, LIMITS)
+    executor, fake = silicon(module, host, install, visible_cards=cards)
+    executor.run(artifact, INPUTS, LIMITS)
+    (before,), (call,) = plain_fake.calls, fake.calls
+    assert call.environment == {**before.environment, "TT_VISIBLE_DEVICES": text}, "one name more, nothing else"
+    exposure = call.spec.devices
+    assert isinstance(exposure, sandbox_module.TenstorrentExposure)
+    nodes = [f"{NODE_DIR}/{number}" for number in host.cards]
+    assert pairs(exposure.nodes) == [(node, node) for node in nodes], "every card's node stays bound"
+    assert pairs(exposure.pci_dirs) == pairs(before.spec.devices.pci_dirs)
+    assert exposure.hugepages is not None and exposure.reset_filter is before.spec.devices.reset_filter
+    assert executor.device() == plain.device() + cards_suffix(cards)
+
+
+@pytest.mark.parametrize("card", [0, 5, 7], ids=["card-0", "card-5", "card-7"])
+def test_one_card_in_visible_cards_runs_exactly_as_visible_card_does(
+    module: ModuleType, host: Host, install: Any, roots: Roots, card: int
+) -> None:
+    artifact = make_artifact(roots.runs)
+    single, single_fake = silicon(module, host, install, visible_card=card)
+    single.run(artifact, INPUTS, LIMITS)
+    listed, listed_fake = silicon(module, host, install, visible_cards=[card])
+    listed.run(artifact, INPUTS, LIMITS)
+    assert listed_fake.calls[0].environment == single_fake.calls[0].environment
+    assert listed.device() == single.device()
+    assert listed.device().endswith(visible_suffix(card)), listed.device()
+
+
+def test_visible_cards_are_node_names_not_positions(
+    module: ModuleType, tmp_path: Path, install: Any, roots: Roots
+) -> None:
+    host = write_host(tmp_path / "two", cards=[1, 3])
+    executor, fake = silicon(module, host, install, visible_cards=[1, 3])
+    executor.run(make_artifact(roots.runs), INPUTS, LIMITS)
+    assert fake.calls[0].environment["TT_VISIBLE_DEVICES"] == "1,3"
+    assert executor.device().endswith(cards_suffix([1, 3])), executor.device()
+    assert pairs(fake.calls[0].spec.devices.nodes) == [(f"{NODE_DIR}/{n}", f"{NODE_DIR}/{n}") for n in (1, 3)]
+
+
+@pytest.mark.parametrize(
+    ("cards", "listed"),
+    [((0, 1, 2, 3, 4, 5, 6, 7), [0, 99]), ((0, 1, 2, 3, 4, 5, 6, 7), [8]), ((1, 3), [1, 2]), ((1, 3), [0])],
+    ids=["99-of-eight", "8-of-eight", "2-of-1-and-3", "0-of-1-and-3"],
+)
+def test_a_visible_cards_entry_the_host_does_not_have_is_refused_before_the_program(
+    module: ModuleType, tmp_path: Path, install: Any, roots: Roots, cards: tuple[int, ...], listed: list[int]
+) -> None:
+    host = write_host(tmp_path / "cards", cards=cards)
+    fake, flock = FakeSandbox(results=[canned()]), FakeFlock()
+    with pytest.raises(ValueError) as caught:
+        executor = build(module, host, sandbox=fake, toolchains=install.root, flock=flock, visible_cards=listed)
+        executor.run(make_artifact(roots.runs), INPUTS, LIMITS)
+    assert "visible_cards" in str(caught.value), str(caught.value)
+    assert fake.calls == [], "nothing ran"
+    assert markers(roots) == [] and flock.held_files(roots.locks) == []
+
+
+def test_visible_cards_keep_the_one_lock_of_every_card_and_poll_every_cards_pages(
+    module: ModuleType, host: Host, install: Any, roots: Roots
+) -> None:
+    flock = FakeFlock()
+    held: list[list[Path]] = []
+
+    def check(spec: Any, argv: list[str]) -> None:
+        held.append(flock.held_files(roots.locks))
+
+    plain = build(module, host, sandbox=ExplodingSandbox())
+    executor, _ = silicon(module, host, install, flock=flock, effects=[check], visible_cards=[0, 1])
+    executor.run(make_artifact(roots.runs), INPUTS, LIMITS)
+    ((lock,),) = held
+    assert lock == roots.locks / module.LOCK_FILE, "the same one lock as every other silicon run (Agent Rule 9)"
+    assert flock.held_files(roots.locks) == [], "released after the run"
+    assert executor.pass_through == plain.pass_through == len(host.cards), "every card's pages are still polled"
+
+
+def test_a_hang_with_visible_cards_quarantines_every_card_not_only_the_visible_ones(
+    module: ModuleType, host: Host, install: Any, roots: Roots
+) -> None:
+    executor, fake = silicon(module, host, install, results=[canned(returncode=124, hang=True)], visible_cards=[0, 1])
+    artifact = make_artifact(roots.runs)
+    executor.run(artifact, INPUTS, LIMITS)
+    (marker,) = markers(roots)
+    text = marker.read_bytes().decode("ascii")
+    assert all(serial(card) in text for card in host.cards), "the marker names every card the run held"
+    with pytest.raises(SandboxUnavailableError):
+        executor.run(artifact, INPUTS, LIMITS)
+    assert len(fake.calls) == 1, "a quarantined run never reaches the sandbox"
+
+
+def test_the_docstring_says_what_visible_cards_does(module: ModuleType) -> None:
+    doc = module.__doc__ or ""
+    assert "visible_cards" in doc and "OQ-134" in doc, "the module docstring names the setting and its owner item"
+    assert "mutually exclusive" in doc, "the docstring says visible_card and visible_cards never go together"
 
 
 # ---------------------------------------------------------------------------
