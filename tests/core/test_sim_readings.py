@@ -99,7 +99,7 @@ from lassi.core.record import (
     to_dict,
 )
 from lassi.core.registry import DEFAULT_REGISTRY, Registry
-from lassi.core.runner import RunOptions, run_recipe
+from lassi.core.runner import RunError, RunOptions, run_recipe
 from lassi.core.stages import run_error_text
 from lassi.core.store import TextStore, read_trial, trial_dir, write_trial
 from lassi.core.trial_md import render_trial_md
@@ -914,3 +914,159 @@ def test_a_reference_run_that_hangs_keeps_its_message_without_the_watcher_dump(
     script = Script(replies=[REPLY], references={TARGET: reference})
     reason = run_one(tmp_path, monkeypatch, script, recipe_data()).trial.final.end_reason
     assert reason == EndReason(code=BASELINE_RUN, message="the tt reference run hung past its wall limit of 600.0 s")
+
+
+# ---------------------------------------------------------------------------
+# loop.run_error_findings: a failed run's correction lists the simulator's own findings (sweep22's failures,
+# results/sweep22-20261117-193743: a failed run's correction named undefined behavior only by UB_FINDING, while
+# ttsim prints each finding's class, function, and message on stdout, and its stderr was empty)
+
+TTSIM_FIXTURES = Path(__file__).resolve().parents[1] / "executors" / "fixtures" / "ttsim"
+FINDINGS_NAME = "run_error_findings"
+# The finding lines of two captured runs (tests/executors/fixtures/ttsim/README.md), as ttsim's own parser reads them:
+# "<class>: <function>: <message>", the cycle counter "[<n>] ERROR: " dropped.
+NCB_FINDING = "NonContractualBehavior: rv32_mem_rd: unaligned addr=0x16dfe2 size=4"
+UB_FIXTURE_FINDING = "UndefinedBehavior: decode_and_execute_csrrs: Wormhole does not support Zicsr"
+
+
+# The template set whose findings_head.txt gives the head line here (lassi.core.stages FINDINGS_HEAD_PROMPT), and the
+# set the key's runs use: p0-smoke with that one template added, since p0-smoke holds none (the runner refuses the key
+# with a set that lacks it).
+HEAD_SET = "tt-host-v2"
+FINDINGS_SET = "p0-smoke-findings"
+PROMPTS_ROOT = Path(__file__).resolve().parents[2] / "assets" / "prompts"
+
+
+def findings_head() -> str:
+    """Return lassi.core.stages.findings_head of HEAD_SET; fail the test clearly while it does not exist."""
+    function = getattr(stages_module, "findings_head", None)
+    if function is None:
+        pytest.fail(f"lassi.core.stages has no findings_head; loop.{FINDINGS_NAME} adds it")
+    head = function(HEAD_SET)
+    assert head == (PROMPTS_ROOT / HEAD_SET / "findings_head.txt").read_text(encoding="ascii").rstrip("\n")
+    return head
+
+
+def listed_text(run: RunResult) -> str:
+    """Return run_error_text of `run` under a template set on a simulator with the findings listed."""
+    try:
+        return run_error_text(run, LIMITS, {}, simulator=True, findings=findings_head())
+    except TypeError as error:
+        pytest.fail(f"run_error_text takes no findings keyword ({error}); loop.{FINDINGS_NAME} adds it")
+
+
+def findings_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """Write FINDINGS_SET, p0-smoke's templates and HEAD_SET's findings_head.txt, first on the prompt roots."""
+    from lassi import prompts as prompts_module
+
+    root = tmp_path / "prompts"
+    target = root / FINDINGS_SET
+    target.mkdir(parents=True)
+    for source in [*sorted((PROMPTS_ROOT / "p0-smoke").glob("*.txt")), PROMPTS_ROOT / HEAD_SET / "findings_head.txt"]:
+        (target / source.name).write_bytes(source.read_bytes())
+    monkeypatch.setattr(prompts_module, "default_roots", lambda: (root, PROMPTS_ROOT))
+    return FINDINGS_SET
+
+
+def fixture_run(name: str) -> RunResult:
+    """Return the RunResult of the captured ttsim run `name`, its findings read by the ttsim executor's parser."""
+    from lassi.executors import ttsim
+
+    folder = TTSIM_FIXTURES / name
+    stdout = (folder / "stdout.txt").read_text(encoding="utf-8")
+    stderr = (folder / "stderr.txt").read_text(encoding="utf-8")
+    status = json.loads((folder / "status.json").read_text(encoding="utf-8"))["rc"]
+    found, sim_ub, sim_gap = ttsim.read_findings(stdout)
+    return RunResult(exit_code=status, hang=False, stdout=stdout, stderr=stderr, wall_s=PLACEHOLDER_ATTEMPT_WALL_S,
+                     sim_ub=sim_ub, sim_gap=sim_gap, diagnostics=found)
+
+
+def ub_finding(message: str) -> Diagnostic:
+    """Return a SYNTHETIC run-stage finding in the form the ttsim executor writes: code the class."""
+    return Diagnostic(stage="run", severity="error", code=message.split(":")[0], message=message)
+
+
+@pytest.mark.parametrize(("name", "line"), [("non-contractual-behavior", NCB_FINDING),
+                                            ("undefined-behavior", UB_FIXTURE_FINDING)])
+def test_with_findings_the_run_error_text_lists_the_captured_finding(name: str, line: str) -> None:
+    run = fixture_run(name)
+    assert run.sim_ub is True and run.stderr == "", "the captured UB runs wrote no stderr"
+    off = run_error_text(run, LIMITS, {}, simulator=True)
+    assert off == f"the program exited with status 1; {stages_module.UB_FINDING}", off
+    assert line not in off, "without the key only the fixed phrase names the undefined behavior"
+    text = listed_text(run)
+    assert text == "\n".join([off, findings_head(), line]), text
+    assert "[4500]" not in text and "[4489]" not in text and "ERROR:" not in text, "no cycle counter"
+    assert all(32 <= ord(char) < 127 or char == "\n" for char in text), "plain ASCII"
+
+
+def test_with_findings_each_finding_comes_once_before_the_stderr() -> None:
+    run = sim_run(exit_code=1, stderr="SYNTHETIC stderr\n", sim_ub=True,
+                  diagnostics=[ub_finding(NCB_FINDING), JIT_WARNING, ub_finding(NCB_FINDING),
+                               ub_finding(UB_FIXTURE_FINDING), WATCHER_NOTES[0]])
+    text = listed_text(run)
+    status = f"the program exited with status 1; {stages_module.UB_FINDING}"
+    expected = [status, findings_head(), NCB_FINDING, UB_FIXTURE_FINDING, "its standard error follows:",
+                "SYNTHETIC stderr\n"]
+    assert text == "\n".join(expected), text
+
+
+def test_with_findings_only_findings_are_listed_and_a_run_with_none_reads_as_before() -> None:
+    # A driver-style run error (its message does not open with its code), a JIT warning, and a Watcher note are not
+    # findings of the simulator.
+    driver = Diagnostic(stage="run", severity="error", code="driver-error", message="the runtime failed: SYNTHETIC")
+    run = sim_run(exit_code=1, stderr="SYNTHETIC stderr\n", sim_ub=False,
+                  diagnostics=[driver, JIT_WARNING, WATCHER_NOTES[0]])
+    assert listed_text(run) == run_error_text(run, LIMITS, {}, simulator=True)
+
+
+def test_with_findings_the_list_keeps_a_correction_prompts_caps_and_plain_ascii() -> None:
+    many = [ub_finding(f"UndefinedBehavior: rv32_mem_rd: SYNTHETIC addr=0x{index:06x}") for index in range(80)]
+    wide = ub_finding("UndefinedBehavior: rv32_mem_rd: SYNTHETIC caf\u00e9 addr")
+    text = listed_text(sim_run(exit_code=1, stderr="", sim_ub=True, diagnostics=[wide, *many]))
+    lines = text.split("\n")
+    shown = [line for line in lines if line.startswith("UndefinedBehavior: ")]
+    assert len(shown) == stages_module.DIAGNOSTIC_COUNT_CAP, len(shown)
+    assert lines[-1] == f"[{81 - stages_module.DIAGNOSTIC_COUNT_CAP} more finding(s) not shown]", lines[-1]
+    assert "UndefinedBehavior: rv32_mem_rd: SYNTHETIC caf? addr" in lines, "a character past ASCII becomes ?"
+    assert text.isascii()
+
+
+def test_without_the_key_the_correction_prompt_keeps_only_the_fixed_phrase(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Script(replies=[REPLY, FIXED_REPLY], references={TARGET: clean_sim_reference()},
+                    attempt_runs=[fixture_run("non-contractual-behavior"), clean_sim_run()])
+    outcome = run_one(tmp_path, monkeypatch, script, recipe_data())
+    prompt = outcome.prompt(1)
+    assert UB_WORDS.search(prompt) and NCB_FINDING not in prompt
+
+
+def test_with_the_key_a_template_set_without_its_template_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Script(replies=[REPLY], references={TARGET: clean_sim_reference()})
+    with pytest.raises(RunError) as caught:
+        run_one(tmp_path, monkeypatch, script, recipe_data(loop={FINDINGS_NAME: True}))
+    message = str(caught.value)
+    assert f"loop.{FINDINGS_NAME}" in message and "'p0-smoke' needs findings_head.txt" in message, message
+    assert not (tmp_path / "runs-root" / "runs").exists(), "a refused run creates no directory"
+
+
+def test_with_the_key_the_correction_prompt_carries_the_finding_and_the_run_error_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Script(replies=[REPLY, FIXED_REPLY], references={TARGET: clean_sim_reference()},
+                    attempt_runs=[fixture_run("non-contractual-behavior"), clean_sim_run()])
+    data = recipe_data(loop={FINDINGS_NAME: True}, prompts=findings_set(tmp_path, monkeypatch))
+    outcome = run_one(tmp_path, monkeypatch, script, data)
+    trial = outcome.trial
+    assert stages_of(trial) == ["S4", "S5"]
+    assert trial.requests is not None and trial.requests[1].stage == "run_loop"
+    prompt = outcome.prompt(1)
+    assert listed_text(fixture_run("non-contractual-behavior")) in prompt, prompt
+    assert prompt.count(NCB_FINDING) == 1
+    (run_error,) = [item for item in errors_of(trial.attempts[0], "run") if item.code == "run-error"]
+    assert run_error.message == f"the program exited with status 1; {stages_module.UB_FINDING}", (
+        "the attempt's run-error, which loop.restart_on_repeat compares, is the sentence it was"
+    )

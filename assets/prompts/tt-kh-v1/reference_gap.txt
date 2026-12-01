@@ -1,0 +1,4 @@
+the program built, but its run stopped at a simulator finding of class $gap. The reference program for this
+task runs on this same simulator without this finding, so the construct it reports most likely comes from this
+program, not from a limit of the simulator: check what the program passes to its kernels and the device, such
+as kernel arguments, buffer addresses and page sizes, and core ranges.

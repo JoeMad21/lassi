@@ -272,6 +272,35 @@ The runner checks either kind before any model is asked.
   stderr) under the one count and cap, and left at the cap it ends the
   trial at correction-cap. A gap of any other finding stays a gap.
 
+  Feedback after sweep22 (results/sweep22-20261117-193743). Three bool
+  opt-ins of the loop section, each off when absent, refused by the loader
+  under faithful: true and by the runner and the loop stage that reads it
+  with a fragment set; the runner also refuses each with a template set
+  that lacks its template (FEEDBACK_TEMPLATES), whose words are this
+  project's [DESIGN]; with each off or absent nothing here changes.
+  loop.run_error_findings: a failed run's correction (run_error_text, with
+  `findings`) lists, after the sentence on how the run ended and under
+  the set's findings_head.txt (findings_head), each of the run's simulator
+  findings once (simulator_findings: `<class>: <function>: <message>`,
+  plain ASCII, within a correction's caps), then the stderr; the
+  attempt's run-error stays that sentence, so loop.restart_on_repeat reads
+  it as before. loop.provided_kernel_jit_note: a kernel JIT failure whose
+  diagnostics name a kernel the harness provides and no file of the model
+  (provided_kernel_failures) is corrected by compile_loop with the set's
+  provided_kernel.txt (provided_kernel_text) before the diagnostics, a
+  note that the kernel is correct and read-only and that the fix lies in
+  what the host program passes for it, and that correction carries no
+  skeleton, whose block asks to bring each call back to the skeleton's
+  form. loop.clean_reference_gap_as_error: a run that stopped at a gap,
+  when the trial's target reference ran clean on the same simulator
+  (clean_reference_run), is a failed run: S4 with a run-error
+  (reference_gap_message), no gap note, corrected with the set's
+  reference_gap.txt (reference_gap_text: the reference runs here without
+  the finding, so the construct most likely comes from this program; then
+  the findings and the stderr) under the one count and cap, ending at
+  correction-cap. Under loop.coord_gap_as_error a coord_to_tile gap is
+  read first as an addressing error.
+
   The final test (the recipe's final_executor section; task P17.55, the
   owner's answer to OQ-099: "SIlicon [sic] is there as a final test gate"). An
   opt-in the loader refuses under faithful: true and without
@@ -724,6 +753,36 @@ ADDRESSING_TAIL = (
     "Address a DRAM buffer through its bank, never by a NOC coordinate: a NOC coordinate names a tile of the grid, "
     "such as a core whose L1 it reaches."
 )
+# The three feedback keys of the loop section that followed sweep22's failures (results/sweep22-20261117-193743),
+# each off when absent and refused under faithful: true and with a fragment set (lassi.core.recipe LOOP_OPT_INS).
+# Their words are templates of the recipe's template set (Design Principle 3), each named with its fields in
+# FEEDBACK_TEMPLATES, so the words a target needs stay in that target's set and never in core (Design Principle 8);
+# the runner refuses a key set true when its set lacks the template.
+# RUN_ERROR_FINDINGS lists a failed run's simulator findings in its correction, after FINDINGS_HEAD_PROMPT: a
+# finding is a run-stage error of the run whose message opens with its code, `<class>: <function>: <message>`, the
+# form lassi.executors.ttsim read_findings writes (the cycle counter dropped), read by that form, never by the
+# executor's name.
+RUN_ERROR_FINDINGS = "run_error_findings"
+FINDINGS_HEAD_PROMPT = "findings_head"
+# PROVIDED_KERNEL_JIT_NOTE opens the compile correction of a kernel JIT failure in a kernel the harness provides
+# (provided_kernel_failures) with PROVIDED_KERNEL_PROMPT, its field the kernel paths, and carries no skeleton in it:
+# the skeleton's block asks to bring each call back to the form it writes, which undoes the compile-time arguments
+# such a fix needs. The note names what the host program passes for the kernel, never an item's values.
+PROVIDED_KERNEL_JIT_NOTE = "provided_kernel_jit_note"
+PROVIDED_KERNEL_PROMPT = "provided_kernel"
+PROVIDED_KERNEL_FIELDS = ("kernels",)
+# CLEAN_REFERENCE_GAP_AS_ERROR reads a gap as the program's error when the trial's target reference ran clean on the
+# same simulator (clean_reference_run); REFERENCE_GAP_PROMPT, its field the gap's class, leads its correction, in
+# place of GAP_LIMIT's "a limit of the simulator".
+CLEAN_REFERENCE_GAP_AS_ERROR = "clean_reference_gap_as_error"
+REFERENCE_GAP_PROMPT = "reference_gap"
+REFERENCE_GAP_FIELDS = ("gap",)
+# Each feedback key with the templates (name -> fields) its words need in the recipe's template set.
+FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
+    RUN_ERROR_FINDINGS: {FINDINGS_HEAD_PROMPT: ()},
+    PROVIDED_KERNEL_JIT_NOTE: {PROVIDED_KERNEL_PROMPT: PROVIDED_KERNEL_FIELDS},
+    CLEAN_REFERENCE_GAP_AS_ERROR: {REFERENCE_GAP_PROMPT: REFERENCE_GAP_FIELDS},
+}
 # The stage name of a restart's Request and progress events (loop.restart_after, task P17.25): its own, never the
 # name of the loop that asked for it.
 RESTART = "restart"
@@ -1066,6 +1125,30 @@ def coord_gap_as_error(context: RunContext) -> bool:
     faithful: true, and the runner with a fragment set.
     """
     return context.recipe.data.get("loop", {}).get(COORD_GAP_AS_ERROR, False) is True
+
+
+def loop_flag(context: RunContext, name: str) -> bool:
+    """Return True only when the recipe sets the bool loop opt-in `name` true (lassi.core.recipe LOOP_OPT_INS).
+
+    Such a key is off when absent; the loader refuses it set true under
+    faithful: true. It reads RUN_ERROR_FINDINGS, PROVIDED_KERNEL_JIT_NOTE,
+    and CLEAN_REFERENCE_GAP_AS_ERROR.
+    """
+    return context.recipe.data.get("loop", {}).get(name, False) is True
+
+
+def refuse_with_fragments(context: RunContext, name: str, holds: str) -> None:
+    """Raise ValueError when the bool loop opt-in `name` is on with a fragment prompt set, which holds no `holds`.
+
+    The key's feedback is this project's wording, a template of
+    FEEDBACK_TEMPLATES, which only a template set holds; the runner refuses
+    such a recipe first.
+    """
+    if loop_flag(context, name) and context.fragments:
+        raise ValueError(
+            f"{context.recipe.path}: loop.{name} is true, but {context.prompts!r} is a fragment prompt set, "
+            f"upstream's prompts, which hold no {holds}"
+        )
 
 
 def restart_after(context: RunContext) -> int | None:
@@ -1512,6 +1595,48 @@ def host_files(context: RunContext) -> str:
         if PurePosixPath(path).suffix in HOST_SUFFIXES and KERNEL_DIR not in PurePosixPath(path).parts[:-1]
     }
     return render_file_blocks(hosts) if hosts else ""
+
+
+def provided_kernels(context: RunContext) -> frozenset[str]:
+    """Return the build paths of the kernels the harness provides for the target language, read-only to the model.
+
+    A provided kernel is a support file of the target language
+    (_support_files) under a directory named KERNEL_DIR, the rule
+    kernel_files and the TT host toolchain apply; a model file at its path
+    is refused at the build.
+    """
+    files = _support_files(context, context.direction.target)
+    return frozenset(path for path in files if KERNEL_DIR in PurePosixPath(path).parts[:-1])
+
+
+def provided_kernel_failures(context: RunContext, attempt: Attempt) -> list[str]:
+    """Return, sorted, the provided kernels a kernel JIT failure of `attempt` names; [] for any other attempt.
+
+    Read under loop.provided_kernel_jit_note. The attempt must hold a
+    jit-stage error; the files its jit-stage diagnostics name (errors,
+    warnings, and notes, as the executor gives them relative to the run's
+    directory) must include a provided kernel (provided_kernels) and no
+    file of the attempt's own, so a JIT failure in a kernel the model wrote
+    is never read so. A diagnostic with no file names none.
+    """
+    jit = [item for item in attempt.diagnostics if item.stage == JIT]
+    if not any(item.severity == "error" for item in jit):
+        return []
+    named = {item.file for item in jit if item.file is not None}
+    if named & set(attempt.files):
+        return []
+    return sorted(named & provided_kernels(context))
+
+
+def provided_kernel_text(prompts: str, paths: Sequence[str]) -> str:
+    """Return the note that opens the correction of a JIT failure in provided kernels: template set `prompts`' own.
+
+    It is PROVIDED_KERNEL_PROMPT rendered with its field kernels, the paths
+    sorted and joined by ", ", so the note is the same for the same kernels,
+    without its trailing line feeds.
+    """
+    kernels = ", ".join(sorted(paths))
+    return render(prompts, PROVIDED_KERNEL_PROMPT, {PROVIDED_KERNEL_FIELDS[0]: kernels}).rstrip("\n")
 
 
 def input_shapes(context: RunContext) -> str:
@@ -3182,8 +3307,14 @@ class CompileLoopStage:
     reproduces = frozenset({"fence_tag", "prompt_newlines", "parsed_diagnostics"})
 
     def __init__(self, *, context: RunContext) -> None:
-        """Keep the trial's run context."""
+        """Keep the trial's run context and loop.provided_kernel_jit_note.
+
+        Raises ValueError when that key is true with a fragment prompt set;
+        the runner refuses such a recipe first.
+        """
         self.context = context
+        self.on_provided = loop_flag(context, PROVIDED_KERNEL_JIT_NOTE)
+        refuse_with_fragments(context, PROVIDED_KERNEL_JIT_NOTE, "provided-kernel note")
 
     def __call__(self, trial: Trial) -> Trial:
         """Return `trial` with its last attempt built and any corrections appended.
@@ -3231,12 +3362,19 @@ class CompileLoopStage:
             builder += f" ({STATIC_TAGS} after each build)"
         source = f"the {context.prompts} fragments" if context.fragments else f"{context.prompts}/correct.txt"
         errors = "parsed diagnostics" if fix_on(context, "parsed_diagnostics") else "the raw compiler stderr"
+        provided = ""
+        if self.on_provided:
+            provided = (
+                ", a kernel JIT error in a kernel the harness provides opening its correction with the note "
+                f"{context.prompts}/{PROVIDED_KERNEL_PROMPT}.txt and carrying no skeleton "
+                f"(loop.{PROVIDED_KERNEL_JIT_NOTE})"
+            )
         return (
             f"compile_loop: build {context.direction.target} with {builder}, then correct from {source} with "
             f"{errors} while an error remains ({limit}{restarts_described(context)})"
             f"{examples_described(context, EXAMPLES_CORRECT)}"
             f"{passages_described(context, RETRIEVAL_CORRECT)}{declarations_described(context)}"
-            f"{dialect_described(context)}{skeleton_described(context, SKELETON_CORRECT)}"
+            f"{dialect_described(context)}{skeleton_described(context, SKELETON_CORRECT)}{provided}"
         )
 
     @staticmethod
@@ -3368,10 +3506,19 @@ class CompileLoopStage:
         diagnostics_text of the attempt's diagnostics without a guard's
         (prompt_diagnostics): upstream reads an empty stderr as a success, so
         a failed build that left none (a sandbox timeout, say) has no
-        upstream counterpart.
+        upstream counterpart. Under loop.provided_kernel_jit_note a kernel
+        JIT failure in a kernel the harness provides (provided_kernel_failures)
+        gets the template set's note (provided_kernel_text), then a line feed,
+        before that text, and its correction carries no skeleton.
         """
-        errors = stderr if stderr else diagnostics_text(prompt_diagnostics(trial.attempts[-1].diagnostics))
-        return _corrected(self.context, trial, self.name, expected, errors, run_error=False)
+        attempt = trial.attempts[-1]
+        errors = stderr if stderr else diagnostics_text(prompt_diagnostics(attempt.diagnostics))
+        provided = provided_kernel_failures(self.context, attempt) if self.on_provided else []
+        if provided:
+            errors = f"{provided_kernel_text(self.context.prompts, provided)}\n{errors}"
+        return _corrected(
+            self.context, trial, self.name, expected, errors, run_error=False, carry_skeleton=not provided
+        )
 
 
 @register("Stage", "run_loop")
@@ -3409,8 +3556,9 @@ class RunLoopStage:
 
         Raises ValueError when loop.correct_on_mismatch is true but the
         recipe binds no Oracle that compares output files, and when
-        loop.correct_on_sim_gap is true with a fragment prompt set; the
-        runner refuses such a recipe first.
+        loop.correct_on_sim_gap, loop.coord_gap_as_error,
+        loop.run_error_findings, or loop.clean_reference_gap_as_error is true
+        with a fragment prompt set; the runner refuses such a recipe first.
         """
         self.context = context
         self.files_oracle = output_file_oracle(context)
@@ -3418,6 +3566,10 @@ class RunLoopStage:
         self.on_mismatch = corrects_on_mismatch(context)
         self.on_gap = corrects_on_sim_gap(context)
         self.on_coord = coord_gap_as_error(context)
+        self.on_findings = loop_flag(context, RUN_ERROR_FINDINGS)
+        self.on_reference = loop_flag(context, CLEAN_REFERENCE_GAP_AS_ERROR)
+        refuse_with_fragments(context, RUN_ERROR_FINDINGS, "list of the simulator's findings")
+        refuse_with_fragments(context, CLEAN_REFERENCE_GAP_AS_ERROR, "reference-gap correction")
         if self.on_coord and context.fragments:
             raise ValueError(
                 f"{context.recipe.path}: loop.{COORD_GAP_AS_ERROR} is true, but {context.prompts!r} is a fragment "
@@ -3462,7 +3614,10 @@ class RunLoopStage:
         the mismatch prompt (module docstring, Oracle mismatches). Under
         loop.coord_gap_as_error a gap whose findings hold ttsim's
         coord_to_tile finding is no gap (_gap) but a failed run, corrected
-        with addressing_text (module docstring, Addressing gaps). With a
+        with addressing_text (module docstring, Addressing gaps); under
+        loop.clean_reference_gap_as_error so is any other gap when the
+        target reference ran clean on the same simulator, corrected with
+        reference_gap_text (module docstring, Feedback after sweep22). With a
         final executor (RunContext.final; task P17.55) an attempt whose run
         passed the oracle gets its final test (_final_test): a pass ends the
         loop, and a failure is read as a failed run is, with its own text
@@ -3496,10 +3651,11 @@ class RunLoopStage:
                     trial, failure = self._final_test(trial)
                     if failure is None:
                         break
-            elif self._gap(run) is not None and not self.on_gap:
+            elif self._gap(trial, run) is not None and not self.on_gap:
                 return _ended(trial, SIM_GAP, _gap_message(index, str(run.sim_gap)))
             if cap is not None and index >= cap:
-                return _cap_end(trial, cap, outputs, self._gap(run)) if failure is None else _final_cap_end(trial, cap)
+                gap = self._gap(trial, run)
+                return _cap_end(trial, cap, outputs, gap) if failure is None else _final_cap_end(trial, cap)
             corrected = self._correction(trial, run, limits, outputs, failure)
             if corrected.final.end_reason is not None:
                 return corrected
@@ -3517,8 +3673,11 @@ class RunLoopStage:
         whose error text is run_error_text's, or, for a run that stopped at
         a simulator gap (read so only under loop.correct_on_sim_gap),
         sim_gap_text's, or, for a coord_to_tile gap under
-        loop.coord_gap_as_error, addressing_text's. Otherwise `outputs` is
-        the oracle mismatch's mismatch_text, sent with MISMATCH_PROMPT.
+        loop.coord_gap_as_error, addressing_text's, or, for a gap read as an
+        error under loop.clean_reference_gap_as_error, reference_gap_text's;
+        under loop.run_error_findings run_error_text lists the run's
+        simulator findings after findings_head. Otherwise `outputs` is the
+        oracle mismatch's mismatch_text, sent with MISMATCH_PROMPT.
         """
         context = self.context
         expected = target_files(context)
@@ -3527,23 +3686,44 @@ class RunLoopStage:
             return _corrected(context, trial, self.name, expected, text, run_error=True, mismatch=mismatch)
         if outputs is not None:
             return _corrected(context, trial, self.name, expected, outputs, run_error=True, mismatch=True)
-        if run.sim_gap is not None and self._gap(run) is None:
-            return _corrected(context, trial, self.name, expected, addressing_text(run), run_error=True)
-        if run.sim_gap is not None:
-            return _corrected(context, trial, self.name, expected, sim_gap_text(run), run_error=True)
-        errors = run_error_text(run, limits, context.fragments, simulator=declares(context.executor, SIMULATOR))
+        reading = self._gap_error(trial, run)
+        if reading == COORD_GAP_AS_ERROR:
+            errors = addressing_text(run)
+        elif reading == CLEAN_REFERENCE_GAP_AS_ERROR:
+            errors = reference_gap_text(context.prompts, run)
+        elif run.sim_gap is not None:
+            errors = sim_gap_text(run)
+        else:
+            simulator = declares(context.executor, SIMULATOR)
+            head = findings_head(context.prompts) if self.on_findings else None
+            errors = run_error_text(run, limits, context.fragments, simulator=simulator, findings=head)
         return _corrected(context, trial, self.name, expected, errors, run_error=True)
 
-    def _gap(self, run: RunResult) -> str | None:
-        """Return the gap class the loop reads the run by: RunResult.sim_gap, or None for an addressing gap.
+    def _gap(self, trial: Trial, run: RunResult) -> str | None:
+        """Return the gap class the loop reads the run by: RunResult.sim_gap, or None for a gap read as an error.
 
-        Under loop.coord_gap_as_error a run whose gap holds a coord_to_tile
-        finding (coord_finding) is read as a failed run, not a gap; any
-        other run gives its sim_gap as reported.
+        A gap _gap_error reads as a failed run gives None; any other run
+        gives its sim_gap as reported.
         """
-        if self.on_coord and coord_finding(run) is not None:
+        return None if self._gap_error(trial, run) is not None else run.sim_gap
+
+    def _gap_error(self, trial: Trial, run: RunResult) -> str | None:
+        """Return the loop key under which `run`'s gap is read as a failed run, or None when it is not.
+
+        None for a run with no gap. Under loop.coord_gap_as_error a gap
+        whose findings hold a coord_to_tile finding (coord_finding) gives
+        COORD_GAP_AS_ERROR, read first; under
+        loop.clean_reference_gap_as_error any other gap gives
+        CLEAN_REFERENCE_GAP_AS_ERROR when the trial's target reference ran
+        clean on the same simulator (clean_reference_run).
+        """
+        if run.sim_gap is None:
             return None
-        return run.sim_gap
+        if self.on_coord and coord_finding(run) is not None:
+            return COORD_GAP_AS_ERROR
+        if self.on_reference and clean_reference_run(self.context, trial):
+            return CLEAN_REFERENCE_GAP_AS_ERROR
+        return None
 
     def _judged(self, trial: Trial) -> tuple[Trial, str | None]:
         """Return `trial` with its clean last attempt judged by the output-file Oracle, and the mismatch text or None.
@@ -3681,6 +3861,17 @@ class RunLoopStage:
                 f" and each run that stopped at ttsim's coord_to_tile gap, read as an addressing error "
                 f"(loop.{COORD_GAP_AS_ERROR})"
             )
+        if self.on_reference:
+            mismatch += (
+                " and each run that stopped at a simulator gap its target reference ran clean without, read as the "
+                f"program's error with {context.prompts}/{REFERENCE_GAP_PROMPT}.txt "
+                f"(loop.{CLEAN_REFERENCE_GAP_AS_ERROR})"
+            )
+        if self.on_findings:
+            mismatch += (
+                f", listing a failed run's simulator findings under {context.prompts}/{FINDINGS_HEAD_PROMPT}.txt "
+                f"(loop.{RUN_ERROR_FINDINGS})"
+            )
         if context.final is not None:
             mismatch += (
                 f" and each attempt whose run passed the oracle but whose final test, a rebuild run once on the "
@@ -3705,10 +3896,11 @@ class RunLoopStage:
         run that is neither a JIT failure (S1) nor a simulator gap stays S4
         with a `run-error` whose message is _run_status's. A simulator gap
         (S4) gets no run-error; under loop.correct_on_sim_gap it gets the
-        SIM_GAP_NOTE note instead (gap_note). Under loop.coord_gap_as_error
-        a gap run holding a coord_to_tile finding (coord_finding) is a
-        failed run: S4 with a `run-error` whose message is
-        addressing_message's, and no gap note.
+        SIM_GAP_NOTE note instead (gap_note). A gap run _gap_error reads as
+        a failed run is S4 with a `run-error` and no gap note: under
+        loop.coord_gap_as_error, for a coord_to_tile finding
+        (coord_finding), whose message is addressing_message's; under
+        loop.clean_reference_gap_as_error, reference_gap_message's.
         """
         context = self.context
         attempt = trial.attempts[-1]
@@ -3725,9 +3917,12 @@ class RunLoopStage:
         info = _run_info(context, run, keep_outputs=self.keeps_outputs)
         diagnostics = [*attempt.diagnostics, *run.diagnostics, *_run_flag_warnings(run)]
         reached = run_stage(run)
-        addressing = coord_finding(run) if self.on_coord else None
-        if reached == COMPILED and addressing is not None:
-            message = addressing_message(addressing)
+        reading = self._gap_error(trial, run)
+        if reached == COMPILED and reading is not None:
+            message = (
+                addressing_message(cast(Diagnostic, coord_finding(run))) if reading == COORD_GAP_AS_ERROR
+                else reference_gap_message(str(run.sim_gap))
+            )
             diagnostics.append(Diagnostic(stage="run", severity="error", code=RUN_ERROR, message=message))
         elif reached == COMPILED and run.sim_gap is None:
             status = _run_status(run, limits, simulator=declares(context.executor, SIMULATOR))
@@ -3840,7 +4035,65 @@ def _is_watcher_note(item: Diagnostic) -> bool:
     return item.stage == "run" and item.severity == "note" and item.code == WATCHER_CODE
 
 
-def run_error_text(run: RunResult, limits: Limits, fragments: Mapping[str, str], *, simulator: bool = False) -> str:
+def simulator_findings(run: RunResult) -> list[str]:
+    """Return the lines loop.run_error_findings lists for a failed run: each simulator finding once, in order.
+
+    A finding is a run-stage error of RunResult.diagnostics whose message
+    opens with its code and ": ", the `<class>: <function>: <message>` form
+    in which a simulator executor reports one (lassi.executors.ttsim
+    read_findings, which drops ttsim's cycle counter); no other run error,
+    warning, or note is one. Each message is one line of plain ASCII
+    (plain_ascii), a repeated one counts once, and the lines keep a
+    correction prompt's caps (_finding_lines).
+    """
+    found = [
+        dataclasses.replace(item, message=plain_ascii(item.message))
+        for item in run.diagnostics
+        if item.stage == "run" and item.severity == "error" and item.code
+        and item.message.startswith(f"{item.code}: ")
+    ]
+    return _finding_lines(found)
+
+
+def plain_ascii(text: str) -> str:
+    """Return `text` on one line, its line breaks as spaces and every other non-printable or non-ASCII char as ?."""
+    line = " ".join(text.splitlines())
+    return "".join(char if char.isascii() and char.isprintable() else "?" for char in line)
+
+
+def _finding_lines(findings: Sequence[Diagnostic]) -> list[str]:
+    """Return each finding's message once, in order, one per line, within the caps of listed_diagnostics.
+
+    A repeated message counts once. When any is left out past the caps, a
+    last line says how many.
+    """
+    unique: dict[str, Diagnostic] = {}
+    for item in findings:
+        unique.setdefault(item.message, item)
+    listed = listed_diagnostics(list(unique.values()))
+    lines = [" ".join(item.message.splitlines()) for item in listed]
+    if len(listed) < len(unique):
+        lines.append(f"[{len(unique) - len(listed)} more finding(s) not shown]")
+    return lines
+
+
+def findings_head(prompts: str) -> str:
+    """Return the line loop.run_error_findings puts before a failed run's findings: template set `prompts`' own.
+
+    It is FINDINGS_HEAD_PROMPT rendered (it has no field), without its
+    trailing line feeds.
+    """
+    return render(prompts, FINDINGS_HEAD_PROMPT, {}).rstrip("\n")
+
+
+def run_error_text(
+    run: RunResult,
+    limits: Limits,
+    fragments: Mapping[str, str],
+    *,
+    simulator: bool = False,
+    findings: str | None = None,
+) -> str:
     """Return the error text of the execute-error prompt for the failed run `run`.
 
     With a fragment set (`fragments` not empty) it is upstream's report of
@@ -3858,12 +4111,22 @@ def run_error_text(run: RunResult, limits: Limits, fragments: Mapping[str, str],
     removes every other, so the findings then follow the report directly.
     With a template set it is this project's wording [DESIGN]: how the run
     ended and its findings (_run_status), then the stderr when there is any.
-    Either way the stderr is whole (the executor caps it) and read as text
-    mode reads it, as upstream reads the program's output.
+    With `findings`, the head line of loop.run_error_findings (findings_head)
+    on a simulator, a run whose simulator_findings are not empty gets, after
+    that sentence and a line feed, that head and those lines, one per line,
+    then, after a line feed, the stderr as sim_gap_text gives it; a run with
+    none reads as without `findings`. Either way the stderr is whole (the
+    executor caps it) and read as text mode reads it, as upstream reads the
+    program's output.
     """
     stderr = fragment_text.as_text_mode(run.stderr)
     if not fragments:
         status = _run_status(run, limits, simulator=simulator)
+        listed = simulator_findings(run) if findings is not None and simulator else []
+        if findings is not None and listed:
+            parts = [status, "\n".join([findings, *listed])]
+            parts += [f"its standard error follows:\n{stderr}"] if stderr else []
+            return "\n".join(parts)
         return f"{status}; its standard error follows:\n{stderr}" if stderr else status
     code = popen_return_code(run.exit_code)
     report = fragments[RUN_REPORT_EXIT] + str(code) + " "
@@ -3871,8 +4134,8 @@ def run_error_text(run: RunResult, limits: Limits, fragments: Mapping[str, str],
         report += fragments[RUN_REPORT_SEGFAULT]
     if stderr:
         report += fragments[RUN_REPORT_STDERR] + stderr
-    findings = run_findings(run, simulator)
-    return f"{report}\n{'; '.join(findings)}" if findings else report
+    reported = run_findings(run, simulator)
+    return f"{report}\n{'; '.join(reported)}" if reported else report
 
 
 def popen_return_code(exit_code: int | None) -> int | None:
@@ -4037,7 +4300,16 @@ def sim_gap_text(run: RunResult) -> str:
     the runner refuses the key with a fragment set, whose upstream prompts
     hold no such correction.
     """
-    parts = [f"{GAP_HEAD}{run.sim_gap}{GAP_LIMIT}"]
+    return _gap_text(f"{GAP_HEAD}{run.sim_gap}{GAP_LIMIT}", run)
+
+
+def _gap_text(lead: str, run: RunResult) -> str:
+    """Return `lead`, then GAP_FINDINGS and gap_findings' lines when there are any, then the stderr when any.
+
+    Each part after the first follows a line feed; the stderr is read as
+    text mode reads it, after "its standard error follows:" and a line feed.
+    """
+    parts = [lead]
     findings = gap_findings(run)
     if findings:
         parts.append("\n".join([GAP_FINDINGS, *findings]))
@@ -4057,16 +4329,11 @@ def gap_findings(run: RunResult) -> list[str]:
     correction prompt lists (listed_diagnostics) are kept, each on one line,
     and a last line says how many were left out when any were.
     """
-    unique: dict[str, Diagnostic] = {}
-    for item in run.diagnostics:
-        # A finding is an error (lassi.executors.ttsim read_findings); a note coded like a gap is never one.
-        if item.stage == "run" and item.severity == "error" and item.code == run.sim_gap:
-            unique.setdefault(item.message, item)
-    listed = listed_diagnostics(list(unique.values()))
-    lines = [" ".join(item.message.splitlines()) for item in listed]
-    if len(listed) < len(unique):
-        lines.append(f"[{len(unique) - len(listed)} more finding(s) not shown]")
-    return lines
+    # A finding is an error (lassi.executors.ttsim read_findings); a note coded like a gap is never one.
+    return _finding_lines([
+        item for item in run.diagnostics
+        if item.stage == "run" and item.severity == "error" and item.code == run.sim_gap
+    ])
 
 
 def coord_finding(run: RunResult) -> Diagnostic | None:
@@ -4126,6 +4393,55 @@ def addressing_text(run: RunResult) -> str:
     return "\n".join(parts)
 
 
+def clean_reference_run(context: RunContext, trial: Trial) -> bool:
+    """Return True when the trial's target reference ran clean on the simulator its attempts run on.
+
+    Read under loop.clean_reference_gap_as_error. Clean: Trial.reference_run
+    has exit status 0, no hang, and sim_ub False, which only an executor
+    that checks for undefined behavior records; a reference run that
+    stopped at a gap ended the trial at the baseline (_reference_run_end),
+    so a trial in run_loop whose reference ran met none. The trial's
+    executor must declare SIMULATOR, and the reference's own (executor_for
+    the language of its program, Suite.reference_language) must have the
+    same registered name. A trial whose baseline ran no reference (every
+    RunInfo field None) is never read so.
+    """
+    reference = trial.reference_run
+    if reference.exit_code != 0 or reference.hang is not False or reference.sim_ub is not False:
+        return False
+    if not declares(context.executor, SIMULATOR):
+        return False
+    program = context.suite.reference_language(context.item, context.direction.target)
+    return _executor_name(executor_for(context, program)) == _executor_name(context.executor)
+
+
+def _executor_name(executor: Executor) -> str:
+    """Return an executor's registry name, or its class name when it has none."""
+    return str(getattr(executor, "name", type(executor).__name__))
+
+
+def reference_gap_message(gap: str) -> str:
+    """Return the run-error message of a gap read as an error under loop.clean_reference_gap_as_error."""
+    return (
+        f"a simulator finding of class {gap} stopped the run, though the target reference ran clean on the same "
+        f"simulator: read as a failed run (loop.{CLEAN_REFERENCE_GAP_AS_ERROR})"
+    )
+
+
+def reference_gap_text(prompts: str, run: RunResult) -> str:
+    """Return the error text of the correction of a gap read as an error under loop.clean_reference_gap_as_error.
+
+    It opens with template set `prompts`' REFERENCE_GAP_PROMPT rendered
+    with its field gap, the gap's class, without its trailing line feeds:
+    the reference runs on this simulator without the finding, so the
+    construct most likely comes from this program, with what to check;
+    then come the findings and the stderr as sim_gap_text gives them
+    (_gap_text). It goes into correct.txt as a failed run's text does.
+    """
+    lead = render(prompts, REFERENCE_GAP_PROMPT, {REFERENCE_GAP_FIELDS[0]: str(run.sim_gap)}).rstrip("\n")
+    return _gap_text(lead, run)
+
+
 def _mismatch_error(oracle: OutputFileOracle, failed: Sequence[OutputStats], count: int) -> Diagnostic:
     """Return the ORACLE_MISMATCH run-stage error of a clean run whose `failed` outputs, of `count`, failed the oracle.
 
@@ -4180,6 +4496,7 @@ def _corrected(
     *,
     run_error: bool,
     mismatch: bool = False,
+    carry_skeleton: bool = True,
 ) -> Trial:
     """Return `trial` with the next attempt appended and its request recorded under `stage`.
 
@@ -4195,8 +4512,10 @@ def _corrected(
     lookup.nearest, the nearest names of undeclared_names, then, under
     dialect_lookup and for a compile correction, the dialect block of
     dialect_feedback, then, when the
-    skeleton section lists correct and this is a compile correction, the
-    skeleton of carried_skeleton).
+    skeleton section lists correct, this is a compile correction, and
+    `carry_skeleton` holds, the skeleton of carried_skeleton; compile_loop
+    clears it for a JIT failure in provided kernels under
+    loop.provided_kernel_jit_note).
     With fixes.prompt_newlines off every line feed is removed from it
     before it is stored and sent. The reply is read as generate reads
     attempt 0 (_reply_attempt), and the attempt keeps its diff from the last
@@ -4223,7 +4542,7 @@ def _corrected(
     dialect: DialectFeedback | None = None
     if not (mismatch or run_error):
         examples = carried_examples(context) if examples_on(context, EXAMPLES_CORRECT) else []
-        skeleton = carried_skeleton(context, SKELETON_CORRECT)
+        skeleton = carried_skeleton(context, SKELETON_CORRECT) if carry_skeleton else None
         dialect = dialect_feedback(context, previous) if getattr(context, "dialect", None) is not None else None
     prompt, notes = with_context_blocks(
         context, trial, prompt, passages, looked_up, undeclared, examples=examples, skeleton=skeleton,

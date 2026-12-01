@@ -275,3 +275,118 @@ def test_a_kernel_build_failure_without_a_compiler_line_is_corrected_too(
     correction = outcome.prompt(1)
     assert f"error [{ttsim.JIT_BUILD_FAILED}] trisc2 kernel build failed" in correction
     assert "undefined reference to `helper()'" in correction
+
+
+# ---------------------------------------------------------------------------
+# loop.provided_kernel_jit_note: a kernel JIT error in a kernel the harness provides (sweep22's failures,
+# results/sweep22-20261117-193743: in the host variant every kernel is the harness's, read-only, and a JIT error in
+# one came back with the host skeleton and its "first bring each call back to the form the skeleton writes", which
+# undoes the compile args a fix needs). The host variant here is cpp -> tt on the same SYNTHETIC suite: the model
+# writes the host program only, and the tt language provides KERNEL.
+
+PROVIDED_NAME = "provided_kernel_jit_note"
+# The host variant's template set, whose provided_kernel.txt holds the note's words (lassi.core.stages
+# PROVIDED_KERNEL_PROMPT); core holds none of them.
+HOST_PROMPTS = "tt-host-v2"
+HOST_SKELETON = {"name": "tt-host-skeleton-v1", "prompts": ["generate", "correct"]}
+BRING_BACK = "first bring each call back to the form the skeleton writes"
+HOST_REPLY = render_file_blocks({HOST: MODEL_FILES[HOST]})
+FIXED_HOST_REPLY = render_file_blocks({HOST: "// SYNTHETIC corrected model host program\nint main() { return 0; }\n"})
+
+
+def provided_text(paths: Sequence[str], prompts: str = HOST_PROMPTS) -> str:
+    """Return lassi.core.stages.provided_kernel_text(prompts, paths); fail the test clearly while it does not exist."""
+    from lassi.core import stages as stages_module
+
+    function = getattr(stages_module, "provided_kernel_text", None)
+    if function is None:
+        pytest.fail(f"lassi.core.stages has no provided_kernel_text; loop.{PROVIDED_NAME} adds it")
+    text = function(prompts, paths)
+    assert isinstance(text, str)
+    return text
+
+
+def flat(text: str) -> str:
+    """Return `text` with every run of whitespace, line feeds included, as one space."""
+    return " ".join(text.split())
+
+
+def host_recipe(loop: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a one-trial cpp -> tt recipe on tt-host-v2 with the v1 host skeleton in generate and correct."""
+    return recipe_data(directions=[{"source": SOURCE, "target": "tt"}], prompts=HOST_PROMPTS,
+                       skeleton=dict(HOST_SKELETON), loop=dict(loop))
+
+
+def run_host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: Script, data: Mapping[str, Any]) -> Outcome:
+    """Run the one-trial cpp -> tt recipe on the SYNTHETIC suite with the fakes following `script`."""
+    bench = tmp_path / "bench"
+    monkeypatch.setattr(runner_module, "BENCH_DIR", write_manifest(tmp_path / "manifests", bench))
+    options = RunOptions(runs_root=tmp_path / "runs-root", run_id="test-run", bench_root=bench,
+                         registry=make_registry(script))
+    path = tmp_path / "host-run.yaml"
+    path.write_bytes(yaml.safe_dump(dict(data), sort_keys=False).encode("ascii"))
+    run_dir = run_recipe(path, options)
+    trial_id = make_trial_id("host-run", MODEL_ID, SUITE, f"{SOURCE}-tt", ITEM, 1)
+    return Outcome(run_dir, read_trial(trial_dir(run_dir, trial_id), TextStore(run_dir)), script)
+
+
+def host_script() -> Script:
+    """Return the host variant's script: a JIT failure in the provided KERNEL, then a clean run."""
+    return Script(replies=[HOST_REPLY, FIXED_HOST_REPLY], references={"tt": clean_sim_reference()},
+                  attempt_runs=[jit_failed(jit_log(KERNEL)), clean_sim_run()])
+
+
+@pytest.mark.parametrize("prompts", [HOST_PROMPTS, "tt-kh-v1"])
+def test_the_provided_kernel_text_says_the_kernel_is_correct_and_points_at_create_kernel(prompts: str) -> None:
+    text = provided_text([KERNEL], prompts)
+    for words in (KERNEL, "the harness provides", "correct as provided", "read-only", "CreateKernel",
+                  "compile_args", "named_compile_args", "defines", "get_compile_time_arg_val",
+                  "get_named_compile_time_arg_val", "TensorAccessorArgs", "host program"):
+        assert words in flat(text), f"{words!r} missing from:\n{text}"
+    template = (REPO / "assets" / "prompts" / prompts / "provided_kernel.txt").read_text(encoding="ascii")
+    assert text == template.replace("$kernels", KERNEL).rstrip("\n"), "the note is the set's template, filled"
+    assert text.isascii() and not text.endswith("\n")
+    assert provided_text(["b/kernels/y.cpp", "a/kernels/x.cpp"]) == provided_text(["a/kernels/x.cpp",
+                                                                                     "b/kernels/y.cpp"])
+
+
+@pytest.mark.parametrize("loop", [{}, {PROVIDED_NAME: False}], ids=["absent", "false"])
+def test_without_the_key_a_provided_kernel_jit_error_carries_the_skeleton_as_before(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loop: Mapping[str, Any]
+) -> None:
+    outcome = run_host(tmp_path, monkeypatch, host_script(), host_recipe(loop))
+    assert stages_of(outcome.trial) == ["S1", "S5"]
+    correction = outcome.prompt(1)
+    assert BRING_BACK in correction, "the compile correction carries the skeleton"
+    assert f"error {KERNEL}:3:5 {MESSAGE}" in correction
+    assert "correct as provided" not in flat(correction)
+
+
+def test_with_the_key_a_provided_kernel_jit_error_says_so_and_drops_the_skeleton(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = run_host(tmp_path, monkeypatch, host_script(), host_recipe({PROVIDED_NAME: True}))
+    trial = outcome.trial
+    assert stages_of(trial) == ["S1", "S5"]
+    assert trial.requests is not None and [request.stage for request in trial.requests] == ["generate", "compile_loop"]
+    assert BRING_BACK in outcome.prompt(0), "generation still carries the skeleton"
+    correction = outcome.prompt(1)
+    assert f"{provided_text([KERNEL])}\nerror {KERNEL}:3:5 {MESSAGE}" in correction, correction
+    assert BRING_BACK not in correction, "no skeleton with its bring-back instruction"
+    codes = [item.code for item in trial.requests[1].diagnostics]
+    assert "skeleton" not in codes, f"the correction request records no skeleton note: {codes}"
+
+
+def test_with_the_key_a_jit_error_in_a_model_kernel_gets_no_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = Script(
+        replies=[render_file_blocks(MODEL_FILES), render_file_blocks(FIXED_FILES)],
+        references={"tt": clean_sim_reference()},
+        attempt_runs=[jit_failed(jit_log(KERNEL)), clean_sim_run()],
+    )
+    outcome = run_one(tmp_path, monkeypatch, script, recipe_data(loop={PROVIDED_NAME: True}))
+    assert stages_of(outcome.trial) == ["S1", "S5"]
+    correction = outcome.prompt(1)
+    assert f"error {KERNEL}:3:5 {MESSAGE}" in correction
+    assert "correct as provided" not in flat(correction), "the ttkh kernel is the model's own, never the harness's"

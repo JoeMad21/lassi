@@ -1,0 +1,6 @@
+the kernel JIT compile failed in a kernel the harness provides ($kernels). Such a kernel is correct as
+provided and read-only: never change or return it. Its compile failed on what this host program passes to
+CreateKernel for it: the compile_args, named_compile_args, and defines of its DataMovementConfig or
+ComputeConfig. Compare what the kernel reads at the line shown (get_compile_time_arg_val,
+get_named_compile_time_arg_val, TensorAccessorArgs, and its #if and #ifdef blocks) with what CreateKernel
+passes, and make the fix in the host program.

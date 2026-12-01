@@ -1,0 +1,13 @@
+# sweep24, rung p2sk1-host for exaone45-33b: sweep23's recipe, which this extends and whose comments hold (each attempt
+# builds with the pinned clang++-20 and runs on ttsim, a simulator, first; one that passes the oracle there is run
+# once more on the Wormhole cards, card 0, as the correction loop's final test), with the three feedback opt-ins
+# that followed sweep22's failures (results/sweep22-20261117-193743) on: loop.run_error_findings (a failed run's
+# correction lists the simulator's own findings), loop.provided_kernel_jit_note (a kernel JIT error in a kernel the
+# harness provides says the kernel is correct and points at what CreateKernel gets, with no skeleton), and
+# loop.clean_reference_gap_as_error (a simulator gap the item's reference never meets on ttsim comes back as the
+# program's error). bench.items holds tt-par-v0's five development items and no held-out item (Agent Rule 5).
+# Exploratory; development items only. No window is set for sweep24, and OQ-127 holds: the owner starts card runs.
+extends: ../../sweep23/exaone45-33b/p2sk1-host.yaml
+bench:
+  items: [vecadd_multi_core, vecadd_sharding, pad_multi_core, matmul_multicore_reuse, matmul_multicore_reuse_mcast]
+loop: {run_error_findings: true, provided_kernel_jit_note: true, clean_reference_gap_as_error: true}

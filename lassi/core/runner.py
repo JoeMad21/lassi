@@ -422,6 +422,7 @@ from lassi.core.record import (
 from lassi.core.registry import DEFAULT_REGISTRY, Binding, Entry, Registry, RegistryError, device_path
 from lassi.core.stages import (
     BASELINE_X10,
+    CLEAN_REFERENCE_GAP_AS_ERROR,
     CONTEXT_PROMPTS,
     COORD_GAP_AS_ERROR,
     CORE_TEMPLATES,
@@ -429,11 +430,14 @@ from lassi.core.stages import (
     CORRECT_ON_SIM_GAP,
     DIALECT_TEMPLATES,
     EXAMPLE_TEMPLATES,
+    FEEDBACK_TEMPLATES,
     GENERATE_FIELDS,
     LOOKUP_TEMPLATES,
     NEAREST_TEMPLATES,
+    PROVIDED_KERNEL_JIT_NOTE,
     PURPOSE,
     RETRIEVAL_PROMPTS,
+    RUN_ERROR_FINDINGS,
     RUNS_CODE,
     SANDBOXED,
     SOURCE_MLIR_TEMPLATES,
@@ -1889,8 +1893,9 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     loop.correct_on_mismatch by _check_mismatch, a template set's context by
     _check_template_context, the retrieval section's prompts by
     _check_retrieval_prompts, the lookup section by _check_lookup,
-    loop.restart_after by _check_restart, and loop.correct_on_sim_gap by
-    _check_sim_gap.
+    loop.restart_after by _check_restart, loop.correct_on_sim_gap by
+    _check_sim_gap, and the feedback keys that followed sweep22 by
+    _check_feedback_keys.
     """
     entries = [registry.get("Stage", name) for name in recipe.data["stages"]]
     _check_fixes(recipe, entries)
@@ -1930,6 +1935,7 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     _check_restart(recipe, settings)
     _check_sim_gap(recipe, settings)
     _check_coord_gap(recipe, settings)
+    _check_feedback_keys(recipe, settings)
     _check_dialect_lookup(recipe, settings)
 
 
@@ -1985,6 +1991,36 @@ def _check_coord_gap(recipe: Recipe, settings: _Settings) -> None:
             f"{recipe.path}: {key} is true, but {settings.prompts!r} is a fragment prompt set, upstream's prompts, "
             f"which hold no addressing-error correction; use a template set or remove {key}"
         )
+
+
+# The bool loop opt-ins that followed sweep22's failures (lassi.core.stages), each with what its feedback adds to
+# correct.txt, which upstream's prompts hold no counterpart of.
+FEEDBACK_KEYS = {
+    RUN_ERROR_FINDINGS: "list of the simulator's findings",
+    PROVIDED_KERNEL_JIT_NOTE: "provided-kernel note",
+    CLEAN_REFERENCE_GAP_AS_ERROR: "reference-gap correction",
+}
+
+
+def _check_feedback_keys(recipe: Recipe, settings: _Settings) -> None:
+    """Refuse each FEEDBACK_KEYS key set true with a prompt set that cannot carry its feedback (lassi.core.stages).
+
+    Its feedback is this project's wording, a template of the key's
+    FEEDBACK_TEMPLATES, so a fragment set, whose upstream prompts hold no
+    such template, is refused, and so is a template set in which that
+    template is missing or does not render with its fields. A key that is
+    false or absent is never checked.
+    """
+    for name, holds in FEEDBACK_KEYS.items():
+        key = f"loop.{name}"
+        if recipe.data["loop"].get(name) is not True:
+            continue
+        if settings.fragments:
+            raise RunError(
+                f"{recipe.path}: {key} is true, but {settings.prompts!r} is a fragment prompt set, upstream's "
+                f"prompts, which hold no {holds}; use a template set or remove {key}"
+            )
+        _check_templates(recipe, settings, f"{key} is true", FEEDBACK_TEMPLATES[name])
 
 
 def _check_sim_gap(recipe: Recipe, settings: _Settings) -> None:
@@ -2152,9 +2188,10 @@ def _check_templates(
         try:
             render(settings.prompts, prompt, dict.fromkeys(fields, ""))
         except ValueError as error:
+            named = f"the fields {', '.join(fields)}" if fields else "no field"
             raise RunError(
                 f"{recipe.path}: {why}, so the template prompt set {settings.prompts!r} needs {prompt}.txt, "
-                f"rendering with the fields {', '.join(fields)}: {error}"
+                f"rendering with {named}: {error}"
             ) from error
 
 
