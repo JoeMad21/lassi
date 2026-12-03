@@ -1,0 +1,6 @@
+the program built and ran cleanly, and its outputs passed (or were not checked), but a check of its host source
+finds that it computes them on the host CPU: the outputs it writes are not read back from device buffers that
+kernels it launches computed. The task asks for a program in which the device computes the outputs, in kernels the
+host program launches on the device's cores, with the results read back from the device before they are written.
+Keep how the host program reads its inputs and writes its outputs, and do the computation on the device, not in
+the host program.

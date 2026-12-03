@@ -219,6 +219,13 @@ LOOP_OPT_INS: dict[str, str] = {
         " trial's target reference ran clean on an executor of the same name that checks for undefined behavior,"
         " within loop.max_corrections; off reads it as a simulator gap (OQ-098)"
     ),
+    # Task P17.79, after sweep23's host-only pass (plans/runs/2026-11-30-improvement-plan.md, step 1).
+    "host_compute_as_error": (
+        "read a clean run whose outputs passed (or were not judged) as a failed run when the target toolchain's"
+        " host-compute guard reads the attempt as computing its outputs on the host CPU, fed back with the template"
+        " set's host_compute.txt and given no final test, within loop.max_corrections; off leaves the guard a"
+        " reading that changes no stage and asks no correction"
+    ),
 }
 # The one LOOP_OPT_INS key that is an int (task P17.25): from 1 to the resolved loop.max_corrections, both included,
 # or any int of at least 1 when the loop is uncapped. The schema checks the type and _check_loop the cap.
@@ -1600,8 +1607,9 @@ def _check_loop(path: Path, data: Mapping[str, Any]) -> None:
     fresh generation, and runs on no simulator (Design Principle 4, Agent
     Rule 4), so under faithful: true a bool key set true
     (correct_on_mismatch, correct_on_sim_gap, coord_gap_as_error,
-    restart_on_repeat, run_error_findings, provided_kernel_jit_note, and
-    clean_reference_gap_as_error), or RESTART_AFTER set at all, is refused.
+    restart_on_repeat, run_error_findings, provided_kernel_jit_note,
+    clean_reference_gap_as_error, and host_compute_as_error), or
+    RESTART_AFTER set at all, is refused.
     Runs after the type check, so the loop section maps known names to
     their types. A bool set false, or a key absent, is never refused.
     RESTART_AFTER, an int of at least 1 by then, may not pass the resolved

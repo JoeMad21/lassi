@@ -216,3 +216,42 @@ Mirror edits of 2026-12-01 after the P17.78 entry above; the master copy was unr
 - ttsim Facts, the simulator gaps bullet:
   Old: Under the opt-in loop.clean_reference_gap_as_error (task P17.78), a gap of any class
   New: Under the opt-in loop.clean_reference_gap_as_error (task P17.78; Project Recipes, Notes, the Loop opt-ins bullet; a departure from OQ-098 awaiting the owner's answer to OQ-137, OPEN), a gap of any class
+
+## 2026-12-03: host-only programs corrected (P17.79), and OQ-137 answered
+
+Mirror edits of 2026-12-03; the entries above are still queued, so apply this after them, each Old -> New as it stands in docs/BIBLE.md, then clear this entry.
+
+- Design Principles, 2, a new sentence after the guard sentence:
+  Old: so the model is never told what a guard detects, while the reward and the metrics read them.
+  New: so the model is never told what a guard detects, while the reward and the metrics read them. The one exception is the opt-in loop.host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet), which asks a correction, in fixed words, when the CPU -> TT guard reads host compute, a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+- Component Interfaces, the guard diagnostics sentence, a new sentence after it:
+  Old: (lassi.core.stages prompt_diagnostics), and a run-error prompt is built from the run alone.
+  New: (lassi.core.stages prompt_diagnostics), and a run-error prompt is built from the run alone. The one exception is the opt-in loop.host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet), which asks a correction, in fixed words, when the CPU -> TT guard reads host compute, a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+- Result Record, Guards:
+  Old: Like every guard result it never enters a correction prompt (Component Interfaces; OQ-041),
+  New: Like every guard result it never enters a correction prompt (Component Interfaces; OQ-041; the opt-in loop.host_compute_as_error, task P17.79, asks a correction in fixed words on host_compute true, a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN)),
+- Harness Contract, the CPU -> TT guard bullet:
+  Old: and never enters a correction prompt (Component Interfaces; OQ-041, option (a)).
+  New: and never enters a correction prompt (Component Interfaces; OQ-041, option (a)). The one exception is the opt-in loop.host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet), which asks a correction, in fixed words, when the CPU -> TT guard reads host compute, a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+- Result Record, Simulator gaps fed back; ttsim Facts, the simulator gaps bullet (the same words, twice):
+  Old: a departure from OQ-098 awaiting the owner's answer to OQ-137, OPEN)
+  New: a departure from OQ-098 the owner allowed on 2026-12-02, OQ-137 (a))
+- Project Recipes, Notes, the Loop opt-ins bullet, the OQ-137 sentence:
+  Old: That departure from OQ-098 is awaiting the owner's answer to OQ-137 (OPEN), and sweep24 waits on it.
+  New: The owner allowed that departure from OQ-098 on 2026-12-02 (OQ-137 (a)): such an attempt is reported as a failed run, apart from the not-verifiable gaps.
+- Project Recipes, Notes, the Loop opt-ins bullet, the last sentence and new ones after it:
+  Old: none has run, and none runs before the owner answers OQ-137 and opens a window.
+  New: none has run yet, and they run in an owner window. The bool host_compute_as_error (task P17.79; plans/runs/2026-11-30-improvement-plan.md, step 1) reads a clean run whose outputs passed the oracle, or were not judged, as a failed run when the attempt's host-compute guard (Harness Contract, the CPU -> TT guard; Result Record, Attempt.guards) reads true: the attempt gains one run-stage error coded host-compute, keeps its stage and alignment, gets no final test, and is corrected with the template set's host_compute.txt (the outputs passed, but the program computes them on the host CPU; the device must compute them in the kernels the host program launches) under the one count and cap, and left at the cap the trial ends at correction-cap naming a host-only program. A value that is not a bool, and a null, are refused at load, naming the key; set true it is refused at load under faithful: true, and by the runner with a fragment prompt set, with a template set that lacks host_compute.txt, or when a target toolchain declares no host_compute_guard. Off or absent, the guard stays a reading that changes no stage and asks no correction. Asking a correction on the guard's reading is a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN): OQ-041 (a) asks for no correction on a host_compute violation, so that the model is never taught what the detector flags, and no recipe sets the key before the owner answers. The lassi score profile and the sweep tables read such a trial by its last attempt as before, so a trial left at the cap on a host-only attempt still reads as a clean, aligned run there, while df-v0 already scores it as a guard violation (Harness Contract, the CPU -> TT guard); OQ-140 asks about that too.
+- Project Recipes, Notes, the Loop opt-ins bullet, the list of keys:
+  Old: restart_on_repeat (task P17.50), and run_error_findings, provided_kernel_jit_note, and clean_reference_gap_as_error (task P17.78) and the int restart_after
+  New: restart_on_repeat (task P17.50); run_error_findings, provided_kernel_jit_note, and clean_reference_gap_as_error (task P17.78); host_compute_as_error (task P17.79); and the int restart_after
+- Evaluation Protocol, Reporting Rules, the simulator gap bullet:
+  Old: that is a departure from this rule and OQ-098, awaiting the owner's answer to OQ-137 (OPEN); sweep24, whose recipes all set the key, waits on it.
+  New: that is a departure from this rule and OQ-098, which the owner allowed on 2026-12-02 (OQ-137 (a)): such an attempt is reported as a failed run, apart from the not-verifiable gaps.
+- Decision Log, the count sentence:
+  Old: Two hundred and thirteen decisions
+  New: Two hundred and fourteen decisions
+- Decision Log, the count sentence:
+  Old: , and one on 2026-12-01; add new entries
+  New: , one on 2026-12-01, and one on 2026-12-03; add new entries
+- Decision Log, a new first data row: | 2026-12-03 | The loop opt-in host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet; Harness Contract, the CPU -> TT guard; Result Record, Attempt.guards; Component Interfaces; Design Principles 2, 3, and 4; OQ-041; OQ-138; OQ-140), a bool, off when absent, so no committed recipe's hash changes: under it a clean run whose outputs passed, or were not judged, while the host-compute guard reads true is a failed run with one host-compute error, no final test, and the template set's host_compute.txt as its correction's error text, under the one count and cap. Refused set true under faithful: true, and by the runner with a fragment set, a template set without host_compute.txt, or a target toolchain without a host-compute guard. It is a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN), and no recipe sets it before that answer; Design Principle 2, Component Interfaces, the Result Record's Guards paragraph, and the Harness Contract name it as the exception. The lassi profile and the sweep tables still read a trial left at the cap on a host-only attempt as a clean, aligned run, and df-v0 scores it as a guard violation, as before. The bible's sentences on loop.clean_reference_gap_as_error now record the owner's answer to OQ-137, (a). | In sweep23 one translation matched on ttsim and ran on card 0 while its host program computed the outputs on the host CPU; the guard read such programs but never asked a correction, so the loop took the run as a pass and sent it to the final test. The correction names no item, kernel, or fix, so it carries to any TT program and to held-out items. The owner chose on 2026-10-05 that the model is never taught what the detector flags (OQ-041 (a)), so the key waits on the owner's answer before any recipe sets it. |

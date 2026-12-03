@@ -357,6 +357,7 @@ from lassi.core.adversary_stage import ADVERSARY_KIND, RUNS_PROPOSALS, adversary
 from lassi.core.capabilities import (
     ALIGNS_OUTPUT_FILES,
     DEVICE_KEY,
+    HOST_COMPUTE_GUARD,
     LOWERS_SOURCE,
     MODEL_CHECK,
     REASONING_EFFORT,
@@ -432,6 +433,7 @@ from lassi.core.stages import (
     EXAMPLE_TEMPLATES,
     FEEDBACK_TEMPLATES,
     GENERATE_FIELDS,
+    HOST_COMPUTE_AS_ERROR,
     LOOKUP_TEMPLATES,
     NEAREST_TEMPLATES,
     PROVIDED_KERNEL_JIT_NOTE,
@@ -1894,8 +1896,9 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     _check_template_context, the retrieval section's prompts by
     _check_retrieval_prompts, the lookup section by _check_lookup,
     loop.restart_after by _check_restart, loop.correct_on_sim_gap by
-    _check_sim_gap, and the feedback keys that followed sweep22 by
-    _check_feedback_keys.
+    _check_sim_gap, the feedback keys that followed sweep22 by
+    _check_feedback_keys, and loop.host_compute_as_error's target
+    toolchains by _check_host_compute.
     """
     entries = [registry.get("Stage", name) for name in recipe.data["stages"]]
     _check_fixes(recipe, entries)
@@ -1936,6 +1939,7 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     _check_sim_gap(recipe, settings)
     _check_coord_gap(recipe, settings)
     _check_feedback_keys(recipe, settings)
+    _check_host_compute(recipe, registry, settings)
     _check_dialect_lookup(recipe, settings)
 
 
@@ -1993,13 +1997,39 @@ def _check_coord_gap(recipe: Recipe, settings: _Settings) -> None:
         )
 
 
-# The bool loop opt-ins that followed sweep22's failures (lassi.core.stages), each with what its feedback adds to
-# correct.txt, which upstream's prompts hold no counterpart of.
+# The bool loop opt-ins that followed sweep22's failures (task P17.78) and sweep23's host-only pass (task P17.79)
+# (lassi.core.stages), each with what its feedback adds to correct.txt, which upstream's prompts hold no counterpart of.
 FEEDBACK_KEYS = {
     RUN_ERROR_FINDINGS: "list of the simulator's findings",
     PROVIDED_KERNEL_JIT_NOTE: "provided-kernel note",
     CLEAN_REFERENCE_GAP_AS_ERROR: "reference-gap correction",
+    HOST_COMPUTE_AS_ERROR: "host-compute correction",
 }
+
+
+def _check_host_compute(recipe: Recipe, registry: Registry, settings: _Settings) -> None:
+    """Refuse loop.host_compute_as_error set true when a target toolchain declares no host-compute guard (P17.79).
+
+    The key reads Attempt.guards.host_compute, which only a target
+    toolchain that declares HOST_COMPUTE_GUARD sets (task P4.12); with any
+    other the reading is always null and the key would never act, so the
+    recipe is refused naming the key and the language. Its template is
+    checked with the other FEEDBACK_KEYS (_check_feedback_keys). A key
+    that is false or absent is never checked.
+    """
+    if recipe.data["loop"].get(HOST_COMPUTE_AS_ERROR) is not True:
+        return
+    key = f"loop.{HOST_COMPUTE_AS_ERROR}"
+    bound = recipe.data.get("toolchain", {})
+    for direction in settings.directions:
+        name = bound.get(direction.target)
+        if name is None or HOST_COMPUTE_GUARD not in registry.get("Toolchain", name).capabilities:
+            shown = "no toolchain" if name is None else f"the toolchain {name!r}"
+            raise RunError(
+                f"{recipe.path}: {key} is true, but {shown} bound for the target language {direction.target!r} "
+                f"declares no {HOST_COMPUTE_GUARD!r}, so no attempt is ever read as computing on the host; bind a "
+                f"toolchain that declares it or remove {key}"
+            )
 
 
 def _check_feedback_keys(recipe: Recipe, settings: _Settings) -> None:

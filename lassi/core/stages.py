@@ -98,8 +98,10 @@ The runner checks either kind before any model is asked.
   name), reads the attempt's files with the item's support files for the
   target language: the reading sets Attempt.guards.host_compute and adds its parse-stage
   warnings or notes after the build's diagnostics. It never changes a
-  stage or asks for a correction, and every later copy of the attempt
-  keeps it. A guard's diagnostics (codes starting with "guard-") never
+  stage or asks for a correction (but under the opt-in
+  loop.host_compute_as_error, below, Host-only programs, a departure from
+  OQ-041 (a) awaiting the owner's answer to OQ-140), and every later copy
+  of the attempt keeps it. A guard's diagnostics (codes starting with "guard-") never
   enter a correction prompt (prompt_diagnostics). Attempt.guards.host_compute_not_checked
   (task P17.14) says why host_compute is null: generate and each
   correction set `not-built` when they append an attempt, or `no-guard`
@@ -300,6 +302,22 @@ The runner checks either kind before any model is asked.
   the findings and the stderr) under the one count and cap, ending at
   correction-cap. Under loop.coord_gap_as_error a coord_to_tile gap is
   read first as an addressing error.
+
+  Host-only programs (task P17.79; plans/runs/2026-11-30-improvement-plan.md,
+  step 1). The bool opt-in loop.host_compute_as_error, off when absent and
+  refused as the three above are, and by the runner when a target
+  toolchain declares no host_compute_guard: a clean run whose outputs
+  passed the oracle, or were not judged, while the attempt's host-compute
+  guard reads True (_host_only) gains one HOST_COMPUTE_ERROR run-stage
+  error (host_compute_error), keeps its stage (S5) and alignment, gets no
+  final test, and is corrected as a failed run with the set's
+  host_compute.txt (host_compute_text) under the one count and cap; left
+  at the cap it ends the trial at correction-cap naming a host-only
+  program (_host_cap_end). A guard that reads False or None changes
+  nothing. Asking a correction on the guard's reading departs from OQ-041
+  (a) and Design Principle 2 (the model is never told what a guard
+  detects); that departure awaits the owner's answer to OQ-140, and no
+  recipe sets the key before it.
 
   The final test (the recipe's final_executor section; task P17.55, the
   owner's answer to OQ-099: "SIlicon [sic] is there as a final test gate"). An
@@ -777,11 +795,19 @@ PROVIDED_KERNEL_FIELDS = ("kernels",)
 CLEAN_REFERENCE_GAP_AS_ERROR = "clean_reference_gap_as_error"
 REFERENCE_GAP_PROMPT = "reference_gap"
 REFERENCE_GAP_FIELDS = ("gap",)
+# HOST_COMPUTE_AS_ERROR (task P17.79) reads a clean run whose outputs passed, or were not judged, as a failed run
+# when the attempt's host-compute guard reads True (Attempt.guards.host_compute): the attempt gains one run-stage
+# HOST_COMPUTE_ERROR, keeps its stage and alignment, gets no final test, and is corrected with HOST_COMPUTE_PROMPT
+# (no field) as its error text.
+HOST_COMPUTE_AS_ERROR = "host_compute_as_error"
+HOST_COMPUTE_PROMPT = "host_compute"
+HOST_COMPUTE_ERROR = "host-compute"
 # Each feedback key with the templates (name -> fields) its words need in the recipe's template set.
 FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     RUN_ERROR_FINDINGS: {FINDINGS_HEAD_PROMPT: ()},
     PROVIDED_KERNEL_JIT_NOTE: {PROVIDED_KERNEL_PROMPT: PROVIDED_KERNEL_FIELDS},
     CLEAN_REFERENCE_GAP_AS_ERROR: {REFERENCE_GAP_PROMPT: REFERENCE_GAP_FIELDS},
+    HOST_COMPUTE_AS_ERROR: {HOST_COMPUTE_PROMPT: ()},
 }
 # The stage name of a restart's Request and progress events (loop.restart_after, task P17.25): its own, never the
 # name of the loop that asked for it.
@@ -1132,7 +1158,7 @@ def loop_flag(context: RunContext, name: str) -> bool:
 
     Such a key is off when absent; the loader refuses it set true under
     faithful: true. It reads RUN_ERROR_FINDINGS, PROVIDED_KERNEL_JIT_NOTE,
-    and CLEAN_REFERENCE_GAP_AS_ERROR.
+    CLEAN_REFERENCE_GAP_AS_ERROR, and HOST_COMPUTE_AS_ERROR.
     """
     return context.recipe.data.get("loop", {}).get(name, False) is True
 
@@ -3557,8 +3583,9 @@ class RunLoopStage:
         Raises ValueError when loop.correct_on_mismatch is true but the
         recipe binds no Oracle that compares output files, and when
         loop.correct_on_sim_gap, loop.coord_gap_as_error,
-        loop.run_error_findings, or loop.clean_reference_gap_as_error is true
-        with a fragment prompt set; the runner refuses such a recipe first.
+        loop.run_error_findings, loop.clean_reference_gap_as_error, or
+        loop.host_compute_as_error is true with a fragment prompt set; the
+        runner refuses such a recipe first.
         """
         self.context = context
         self.files_oracle = output_file_oracle(context)
@@ -3568,8 +3595,10 @@ class RunLoopStage:
         self.on_coord = coord_gap_as_error(context)
         self.on_findings = loop_flag(context, RUN_ERROR_FINDINGS)
         self.on_reference = loop_flag(context, CLEAN_REFERENCE_GAP_AS_ERROR)
+        self.on_host = loop_flag(context, HOST_COMPUTE_AS_ERROR)
         refuse_with_fragments(context, RUN_ERROR_FINDINGS, "list of the simulator's findings")
         refuse_with_fragments(context, CLEAN_REFERENCE_GAP_AS_ERROR, "reference-gap correction")
+        refuse_with_fragments(context, HOST_COMPUTE_AS_ERROR, "host-compute correction")
         if self.on_coord and context.fragments:
             raise ValueError(
                 f"{context.recipe.path}: loop.{COORD_GAP_AS_ERROR} is true, but {context.prompts!r} is a fragment "
@@ -3617,7 +3646,13 @@ class RunLoopStage:
         with addressing_text (module docstring, Addressing gaps); under
         loop.clean_reference_gap_as_error so is any other gap when the
         target reference ran clean on the same simulator, corrected with
-        reference_gap_text (module docstring, Feedback after sweep22). With a
+        reference_gap_text (module docstring, Feedback after sweep22). Under
+        loop.host_compute_as_error a clean run that passed the oracle, or was
+        not judged, while its host-compute guard reads True (_host_only) is a
+        failed run with no final test, corrected with host_compute_text,
+        under the same cap, which ends the trial at `correction-cap` naming
+        a host-only program (_host_cap_end; module docstring, Host-only
+        programs). With a
         final executor (RunContext.final; task P17.55) an attempt whose run
         passed the oracle gets its final test (_final_test): a pass ends the
         loop, and a failure is read as a failed run is, with its own text
@@ -3644,30 +3679,44 @@ class RunLoopStage:
             if reached == PARSED:
                 trial = compile_loop(trial)
                 continue
-            outputs, failure = None, None
+            outputs, failure, host = None, None, False
             if reached == RAN_CLEAN:
                 trial, outputs = self._judged(trial)
-                if outputs is None:
+                if outputs is None and self._host_only(trial):
+                    trial, host = _with_host_compute(trial), True
+                elif outputs is None:
                     trial, failure = self._final_test(trial)
                     if failure is None:
                         break
             elif self._gap(trial, run) is not None and not self.on_gap:
                 return _ended(trial, SIM_GAP, _gap_message(index, str(run.sim_gap)))
             if cap is not None and index >= cap:
+                if host:
+                    return _host_cap_end(trial, cap)
                 gap = self._gap(trial, run)
                 return _cap_end(trial, cap, outputs, gap) if failure is None else _final_cap_end(trial, cap)
-            corrected = self._correction(trial, run, limits, outputs, failure)
+            corrected = self._correction(trial, run, limits, outputs, failure, host=host)
             if corrected.final.end_reason is not None:
                 return corrected
             trial = compile_loop(corrected)
         return trial
 
     def _correction(
-        self, trial: Trial, run: RunResult, limits: Limits, outputs: str | None, failure: _FinalFailure | None = None
+        self,
+        trial: Trial,
+        run: RunResult,
+        limits: Limits,
+        outputs: str | None,
+        failure: _FinalFailure | None = None,
+        *,
+        host: bool = False,
     ) -> Trial:
         """Return `trial` with the correction of its last attempt appended (_corrected), recorded under run_loop.
 
-        A final test's `failure` (task P17.55) sends its text, with
+        A clean run read as host-only (`host`, under
+        loop.host_compute_as_error; task P17.79) sends the template set's
+        host_compute.txt (host_compute_text) as a failed run's error text. A
+        final test's `failure` (task P17.55) sends its text, with
         MISMATCH_PROMPT when it was an oracle mismatch there. Otherwise, with
         `outputs` None the last run failed: the execute-error prompt,
         whose error text is run_error_text's, or, for a run that stopped at
@@ -3681,6 +3730,8 @@ class RunLoopStage:
         """
         context = self.context
         expected = target_files(context)
+        if host:
+            return _corrected(context, trial, self.name, expected, host_compute_text(context.prompts), run_error=True)
         if failure is not None:
             text, mismatch = failure.text, failure.mismatch
             return _corrected(context, trial, self.name, expected, text, run_error=True, mismatch=mismatch)
@@ -3698,6 +3749,15 @@ class RunLoopStage:
             head = findings_head(context.prompts) if self.on_findings else None
             errors = run_error_text(run, limits, context.fragments, simulator=simulator, findings=head)
         return _corrected(context, trial, self.name, expected, errors, run_error=True)
+
+    def _host_only(self, trial: Trial) -> bool:
+        """Return True under loop.host_compute_as_error when the last attempt's host-compute guard reads True.
+
+        The guard's reading (Attempt.guards.host_compute) is set after each
+        build by a target toolchain that declares host_compute_guard; False
+        and None (not checked) never count (task P17.79).
+        """
+        return self.on_host and trial.attempts[-1].guards.host_compute is True
 
     def _gap(self, trial: Trial, run: RunResult) -> str | None:
         """Return the gap class the loop reads the run by: RunResult.sim_gap, or None for a gap read as an error.
@@ -3871,6 +3931,12 @@ class RunLoopStage:
             mismatch += (
                 f", listing a failed run's simulator findings under {context.prompts}/{FINDINGS_HEAD_PROMPT}.txt "
                 f"(loop.{RUN_ERROR_FINDINGS})"
+            )
+        if self.on_host:
+            mismatch += (
+                " and each clean run whose host-compute guard reads that it computes on the host CPU, read as a "
+                f"failed run with {context.prompts}/{HOST_COMPUTE_PROMPT}.txt and given no final test "
+                f"(loop.{HOST_COMPUTE_AS_ERROR})"
             )
         if context.final is not None:
             mismatch += (
@@ -4266,6 +4332,45 @@ def _final_cap_end(trial: Trial, cap: int) -> Trial:
     name = "the final executor" if final is None else f"the {final.executor} executor"
     message = (
         f"a failed final test on {name} remained after {cap} correction(s), the cap loop.max_corrections sets"
+    )
+    return _ended(trial, CORRECTION_CAP, message)
+
+
+def host_compute_error() -> Diagnostic:
+    """Return the HOST_COMPUTE_ERROR run-stage error of a clean run read as host-only (task P17.79).
+
+    run_loop adds it under loop.host_compute_as_error when the attempt's
+    host-compute guard reads True, so the record shows why a run whose
+    outputs passed is not a pass; the attempt keeps its stage and alignment.
+    """
+    message = (
+        "the run was clean, but the host-compute guard reads that the program computes its outputs on the host CPU, "
+        f"not on the device (loop.{HOST_COMPUTE_AS_ERROR})"
+    )
+    return Diagnostic(stage="run", severity="error", code=HOST_COMPUTE_ERROR, message=message)
+
+
+def _with_host_compute(trial: Trial) -> Trial:
+    """Return `trial` with host_compute_error added to its last attempt, whose stage and alignment stay as they are."""
+    attempt = trial.attempts[-1]
+    read = dataclasses.replace(attempt, diagnostics=[*attempt.diagnostics, host_compute_error()])
+    return dataclasses.replace(trial, attempts=[*trial.attempts[:-1], read])
+
+
+def host_compute_text(prompts: str) -> str:
+    """Return the error text of a host-only run's correction: template set `prompts`' host_compute.txt (P17.79).
+
+    It is HOST_COMPUTE_PROMPT rendered (it has no field), without its
+    trailing line feeds; its words name no item, kernel, or fix [DESIGN].
+    """
+    return render(prompts, HOST_COMPUTE_PROMPT, {}).rstrip("\n")
+
+
+def _host_cap_end(trial: Trial, cap: int) -> Trial:
+    """Return `trial` ended at CORRECTION_CAP after a host-only clean run with the cap reached (task P17.79)."""
+    message = (
+        f"a host-only program (its outputs computed on the host CPU) remained after {cap} correction(s), the cap "
+        "loop.max_corrections sets"
     )
     return _ended(trial, CORRECTION_CAP, message)
 
