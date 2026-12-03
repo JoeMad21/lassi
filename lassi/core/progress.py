@@ -63,7 +63,8 @@ class ProgressEvent:
     `stage` is the registered stage name on stage-start, request-sent, and
     attempt events, or "restart" for a restart's request-sent and attempt
     events, the name its Request is recorded under (lassi.core.stages
-    RESTART; task P17.25). The runner sets the other four on each trial-start
+    RESTART; task P17.25), or "followup" for a missing-file follow-up's
+    (FOLLOWUP; task P17.80). The runner sets the other four on each trial-start
     event: `run_id`, the run directory's name; `number`, the trial's 1-based
     place in the run; `count`, the run's trial count; and `source`, the
     item's files in the direction's source language (file name -> text, as

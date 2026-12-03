@@ -435,6 +435,7 @@ from lassi.core.stages import (
     GENERATE_FIELDS,
     HOST_COMPUTE_AS_ERROR,
     LOOKUP_TEMPLATES,
+    MISSING_FILE_FOLLOWUP,
     NEAREST_TEMPLATES,
     PROVIDED_KERNEL_JIT_NOTE,
     PURPOSE,
@@ -1997,13 +1998,15 @@ def _check_coord_gap(recipe: Recipe, settings: _Settings) -> None:
         )
 
 
-# The bool loop opt-ins that followed sweep22's failures (task P17.78) and sweep23's host-only pass (task P17.79)
-# (lassi.core.stages), each with what its feedback adds to correct.txt, which upstream's prompts hold no counterpart of.
+# The bool loop opt-ins that followed sweep22's failures (task P17.78), sweep23's host-only pass (task P17.79), and
+# the missing-file attempts of both (task P17.80) (lassi.core.stages), each with the feedback it adds, in this
+# project's words, which upstream's prompts hold no counterpart of.
 FEEDBACK_KEYS = {
     RUN_ERROR_FINDINGS: "list of the simulator's findings",
     PROVIDED_KERNEL_JIT_NOTE: "provided-kernel note",
     CLEAN_REFERENCE_GAP_AS_ERROR: "reference-gap correction",
     HOST_COMPUTE_AS_ERROR: "host-compute correction",
+    MISSING_FILE_FOLLOWUP: "missing-file follow-up",
 }
 
 

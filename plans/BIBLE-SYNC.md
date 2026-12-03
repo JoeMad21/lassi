@@ -255,3 +255,39 @@ Mirror edits of 2026-12-03; the entries above are still queued, so apply this af
   Old: , and one on 2026-12-01; add new entries
   New: , one on 2026-12-01, and one on 2026-12-03; add new entries
 - Decision Log, a new first data row: | 2026-12-03 | The loop opt-in host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet; Harness Contract, the CPU -> TT guard; Result Record, Attempt.guards; Component Interfaces; Design Principles 2, 3, and 4; OQ-041; OQ-138; OQ-140), a bool, off when absent, so no committed recipe's hash changes: under it a clean run whose outputs passed, or were not judged, while the host-compute guard reads true is a failed run with one host-compute error, no final test, and the template set's host_compute.txt as its correction's error text, under the one count and cap. Refused set true under faithful: true, and by the runner with a fragment set, a template set without host_compute.txt, or a target toolchain without a host-compute guard. It is a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN), and no recipe sets it before that answer; Design Principle 2, Component Interfaces, the Result Record's Guards paragraph, and the Harness Contract name it as the exception. The lassi profile and the sweep tables still read a trial left at the cap on a host-only attempt as a clean, aligned run, and df-v0 scores it as a guard violation, as before. The bible's sentences on loop.clean_reference_gap_as_error now record the owner's answer to OQ-137, (a). | In sweep23 one translation matched on ttsim and ran on card 0 while its host program computed the outputs on the host CPU; the guard read such programs but never asked a correction, so the loop took the run as a pass and sent it to the final test. The correction names no item, kernel, or fix, so it carries to any TT program and to held-out items. The owner chose on 2026-10-05 that the model is never taught what the detector flags (OQ-041 (a)), so the key waits on the owner's answer before any recipe sets it. |
+
+## 2026-12-03: a follow-up for missing files (P17.80)
+
+Mirror edits of 2026-12-03 after the P17.79 entry above; apply after it and the entries before it, each Old -> New as it stands in docs/BIBLE.md, then clear this entry.
+
+- Project Recipes, Notes, the Loop opt-ins bullet, the list of keys:
+  Old: host_compute_as_error (task P17.79); and the int restart_after
+  New: host_compute_as_error (task P17.79); missing_file_followup (task P17.80); and the int restart_after
+- Project Recipes, Notes, the Loop opt-ins bullet, new sentences after the last:
+  Old: OQ-140 asks about that too.
+  New: OQ-140 asks about that too. The bool missing_file_followup (task P17.80; plans/runs/2026-11-30-improvement-plan.md, step 2): when compile_loop would correct an attempt whose only errors are missing-file errors and that holds a file, and the request that made it was not a follow-up, and no restart is due, it sends a follow-up in place of the correction, recorded under the stage name followup (Result Record, Trial.requests): three messages, the attempt's own prompt, its reply as an assistant message, and the template set's missing_file.txt naming the missing paths. Of the reply's files, those at the missing paths are added to the attempt's files, and any other is dropped with a parse-stage warning, followup-ignored-file; the new attempt is S1 when it holds a file and every error is missing-file, else S0, and is then built or corrected as any attempt, under the one count and cap. An attempt a follow-up made gets the ordinary correction. A value that is not a bool, and a null, are refused at load, naming the key; set true it is refused at load under faithful: true, and by the runner with a fragment prompt set or a template set whose missing_file.txt is missing or does not render with its one field, files. Off or absent, a missing file is corrected as before.
+- Result Record, Trial.requests, the stage names:
+  Old: for a fresh generation that loop.restart_after asks in place of a correction, whichever loop asked for it (Component Interfaces, the Restarts bullet),
+  New: for a fresh generation that loop.restart_after asks in place of a correction, whichever loop asked for it (Component Interfaces, the Restarts bullet), or followup, its own name too, for the follow-up that loop.missing_file_followup asks for an attempt's missing files, whose messages are that attempt's prompt, its reply with the role assistant, and the follow-up (task P17.80; Project Recipes, Notes, the Loop opt-ins bullet),
+- Stage ladder, the S1 paragraph, the missing-file build error:
+  Old: That error is the build error the Harness Contract feeds back to the model: the incomplete files are not built, the attempt stays S1, and the correction prompt carries the error.
+  New: That error is the build error the Harness Contract feeds back to the model: the incomplete files are not built, the attempt stays S1, and the correction prompt carries the error, or, under the opt-in loop.missing_file_followup (task P17.80; Project Recipes, Notes, the Loop opt-ins bullet), a follow-up asks for the missing files alone.
+- Component Interfaces, the stages that catch ContextExceeded:
+  Old: the corrections of compile_loop and run_loop, and a restart under loop.restart_after)
+  New: the corrections of compile_loop and run_loop, a restart under loop.restart_after, and a follow-up under loop.missing_file_followup)
+- Component Interfaces, the progress events bullet:
+  Old: (restart for a restart, Component Interfaces, the Restarts bullet); attempt, after generate, a correction, or a restart appends an attempt
+  New: (restart for a restart, Component Interfaces, the Restarts bullet; followup for a missing-file follow-up, task P17.80); attempt, after generate, a correction, a restart, or a follow-up appends an attempt
+- Result Record, the Attempt schema, the files comment:
+  Old:   files: {relative_path: text}          # parsed from FILE-tagged blocks
+
+  New:   files: {relative_path: text}          # parsed from FILE-tagged blocks (a follow-up's: the previous files and
+                                        # those it gave at the missing paths, task P17.80)
+
+- Decision Log, the count sentence:
+  Old: Two hundred and fourteen decisions
+  New: Two hundred and fifteen decisions
+- Decision Log, the count sentence:
+  Old: , one on 2026-12-01, and one on 2026-12-03; add new entries
+  New: , one on 2026-12-01, and two on 2026-12-03; add new entries
+- Decision Log, a new first data row: | 2026-12-03 | The loop opt-in missing_file_followup (task P17.80; Project Recipes, Notes, the Loop opt-ins bullet; Harness Contract, the missing-file build error; Result Record, Trial.requests; Design Principles 3 and 4), a bool, off when absent, so no committed recipe's hash changes: under it an attempt whose only errors are missing files gets a follow-up in the same conversation (its prompt, its reply, and the template set's missing_file.txt naming the missing paths), recorded under the stage name followup, in place of the correction; the reply's files at those paths are added to the attempt's files, under the one count and cap, and an attempt a follow-up made gets the ordinary correction. Refused set true under faithful: true, and by the runner with a fragment set or a template set without a missing_file.txt that renders with files. plans/runs/window/count_features.py counts followup requests. | A read of sweep22's and sweep23's tt-par run trees (plans/runs/2026-11-30-improvement-plan.md; its counts await the sweep23 pull's provenance and the owner's review of that read, OQ-139) found attempts lost to a reply that left an expected file out, each answered by a full correction that asks for every file again; a follow-up with the model's own reply in view asks only for what is missing, in words that name no item, so it carries to any multi-file target. |

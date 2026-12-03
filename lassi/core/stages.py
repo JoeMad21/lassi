@@ -319,6 +319,19 @@ The runner checks either kind before any model is asked.
   detects); that departure awaits the owner's answer to OQ-140, and no
   recipe sets the key before it.
 
+  Missing-file follow-ups (task P17.80; plans/runs/2026-11-30-improvement-plan.md,
+  step 2). The bool opt-in loop.missing_file_followup, off when absent and
+  refused as the keys above are: when compile_loop would correct an
+  attempt whose only errors are missing files (missing_only), that a
+  follow-up did not make (made_by_followup), with no restart due, it sends
+  a follow-up instead (_followed_up), recorded under FOLLOWUP: the
+  attempt's own prompt, its reply as an assistant message, and the set's
+  missing_file.txt naming the missing paths. Of the reply's files, those
+  at the missing paths are added to the attempt's files and any other is
+  dropped with a FOLLOWUP_IGNORED_FILE warning (_followup_attempt); the
+  new attempt is then built or corrected as any other, under the one count
+  and cap, and an attempt a follow-up made gets the ordinary correction.
+
   The final test (the recipe's final_executor section; task P17.55, the
   owner's answer to OQ-099: "SIlicon [sic] is there as a final test gate"). An
   opt-in the loader refuses under faithful: true and without
@@ -443,7 +456,8 @@ the reply as kept. A correction is recorded under the loop stage that asked
 for it: compile_loop for a compile error (a kernel JIT failure included),
 run_loop for a failed run or, under loop.correct_on_mismatch, an oracle
 mismatch, or, under loop.correct_on_sim_gap, a simulator gap; a restart
-under RESTART, whichever loop asked for it. An
+under RESTART, whichever loop asked for it; a missing-file follow-up
+under FOLLOWUP (task P17.80). An
 attempt's own `invalid-text` warning stays on the attempt; Trial.context
 carries no diagnostics, so a context reply that held a lone surrogate gives
 its request one parse-stage `invalid-text` warning.
@@ -452,8 +466,8 @@ A request the backend refuses as past the model's context
 (lassi.core.interfaces ContextExceeded, task P17.4) ends the trial with
 `context-exceeded` (_context_end), the message naming the stage: generate,
 summarize_context, describe_source, the correction of compile_loop and
-run_loop, and a restart (RESTART) each catch it around their one model
-call. Every earlier attempt and request stays, no attempt or request is
+run_loop, a restart (RESTART), and a follow-up (FOLLOWUP) each catch it
+around their one model call. Every earlier attempt and request stays, no attempt or request is
 added for the refused call, and
 nothing is built or run again; the runner then runs no later stage and goes
 on to the next trial.
@@ -462,8 +476,8 @@ Progress events (lassi.core.progress, task P4.8) go to RunContext.observer
 when there is one, and nothing a stage does depends on them: before each
 model call, once its messages are stored, a request-sent event with the
 trial before the request is recorded (_send); an attempt event after
-generate, a correction, or a restart appends an attempt (with its request
-recorded; each event names the stage the request is recorded under),
+generate, a correction, a restart, or a follow-up appends an attempt (with
+its request recorded; each event names the stage the request is recorded under),
 after compile_loop builds the last attempt (_build_last; the event carries
 the host-compute reading), and after run_loop runs it (_run_last). Later
 changes (run_loop's `stale-output` warning, its oracle-mismatch reading,
@@ -802,12 +816,21 @@ REFERENCE_GAP_FIELDS = ("gap",)
 HOST_COMPUTE_AS_ERROR = "host_compute_as_error"
 HOST_COMPUTE_PROMPT = "host_compute"
 HOST_COMPUTE_ERROR = "host-compute"
+# MISSING_FILE_FOLLOWUP (task P17.80) answers an attempt whose only errors are missing files with a follow-up in the
+# same conversation, recorded under FOLLOWUP: the attempt's prompt, its reply, and MISSING_FILE_PROMPT naming the
+# missing paths. A file the follow-up's reply gives at any other path is dropped with a FOLLOWUP_IGNORED_FILE warning.
+MISSING_FILE_FOLLOWUP = "missing_file_followup"
+MISSING_FILE_PROMPT = "missing_file"
+MISSING_FILE_FIELDS = ("files",)
+FOLLOWUP = "followup"
+FOLLOWUP_IGNORED_FILE = "followup-ignored-file"
 # Each feedback key with the templates (name -> fields) its words need in the recipe's template set.
 FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     RUN_ERROR_FINDINGS: {FINDINGS_HEAD_PROMPT: ()},
     PROVIDED_KERNEL_JIT_NOTE: {PROVIDED_KERNEL_PROMPT: PROVIDED_KERNEL_FIELDS},
     CLEAN_REFERENCE_GAP_AS_ERROR: {REFERENCE_GAP_PROMPT: REFERENCE_GAP_FIELDS},
     HOST_COMPUTE_AS_ERROR: {HOST_COMPUTE_PROMPT: ()},
+    MISSING_FILE_FOLLOWUP: {MISSING_FILE_PROMPT: MISSING_FILE_FIELDS},
 }
 # The stage name of a restart's Request and progress events (loop.restart_after, task P17.25): its own, never the
 # name of the loop that asked for it.
@@ -1158,7 +1181,8 @@ def loop_flag(context: RunContext, name: str) -> bool:
 
     Such a key is off when absent; the loader refuses it set true under
     faithful: true. It reads RUN_ERROR_FINDINGS, PROVIDED_KERNEL_JIT_NOTE,
-    CLEAN_REFERENCE_GAP_AS_ERROR, and HOST_COMPUTE_AS_ERROR.
+    CLEAN_REFERENCE_GAP_AS_ERROR, HOST_COMPUTE_AS_ERROR, and
+    MISSING_FILE_FOLLOWUP.
     """
     return context.recipe.data.get("loop", {}).get(name, False) is True
 
@@ -2827,9 +2851,21 @@ def _send(
     order sent; the user message is last) and the reply text as returned.
     """
     messages = [Message("user", prompt)] if system is None else [Message("system", system), Message("user", prompt)]
+    return _send_chat(context, trial, stage, messages)
+
+
+def _send_chat(
+    context: RunContext, trial: Trial, stage: str, messages: Sequence[Message]
+) -> tuple[list[RequestMessage], str]:
+    """Send `messages` in order, each kept in the text store first; return them as recorded and the reply text.
+
+    The observer gets a request-sent event with `trial` and `stage` before
+    the call. A follow-up (task P17.80) sends a user, an assistant, and a
+    user message this way.
+    """
     recorded = [RequestMessage(role=message.role, ref=context.store.put(message.content)) for message in messages]
     notify(context.observer, REQUEST_SENT, trial, stage)
-    return recorded, context.backend.complete(messages, context.sampling).text
+    return recorded, context.backend.complete(list(messages), context.sampling).text
 
 
 def _recorded(
@@ -3333,14 +3369,16 @@ class CompileLoopStage:
     reproduces = frozenset({"fence_tag", "prompt_newlines", "parsed_diagnostics"})
 
     def __init__(self, *, context: RunContext) -> None:
-        """Keep the trial's run context and loop.provided_kernel_jit_note.
+        """Keep the trial's run context, loop.provided_kernel_jit_note, and loop.missing_file_followup.
 
-        Raises ValueError when that key is true with a fragment prompt set;
+        Raises ValueError when either key is true with a fragment prompt set;
         the runner refuses such a recipe first.
         """
         self.context = context
         self.on_provided = loop_flag(context, PROVIDED_KERNEL_JIT_NOTE)
+        self.on_followup = loop_flag(context, MISSING_FILE_FOLLOWUP)
         refuse_with_fragments(context, PROVIDED_KERNEL_JIT_NOTE, "provided-kernel note")
+        refuse_with_fragments(context, MISSING_FILE_FOLLOWUP, "missing-file follow-up")
 
     def __call__(self, trial: Trial) -> Trial:
         """Return `trial` with its last attempt built and any corrections appended.
@@ -3354,8 +3392,10 @@ class CompileLoopStage:
         and "unwritable" when a file name could not be written. While the
         latest attempt has an error and is not S4, the stage asks for a
         correction (_correction; a restart when loop.restart_after or loop.restart_on_repeat makes one
-        due, _corrected), appends the reply with its diff from the previous
-        files and records the request, and builds that. When the
+        due, _corrected; under loop.missing_file_followup a follow-up for an
+        attempt whose only errors are missing files, _followed_up), appends
+        the reply with its diff from the previous files and records the
+        request, and builds that. When the
         cap (corrections are the attempts after the first) stops the loop
         with an error remaining, final.end_reason is set to
         `correction-cap`. A cap of None never stops the loop.
@@ -3394,6 +3434,11 @@ class CompileLoopStage:
                 ", a kernel JIT error in a kernel the harness provides opening its correction with the note "
                 f"{context.prompts}/{PROVIDED_KERNEL_PROMPT}.txt and carrying no skeleton "
                 f"(loop.{PROVIDED_KERNEL_JIT_NOTE})"
+            )
+        if self.on_followup:
+            provided += (
+                f", an attempt whose only errors are missing files followed up in the same conversation with "
+                f"{context.prompts}/{MISSING_FILE_PROMPT}.txt (loop.{MISSING_FILE_FOLLOWUP})"
             )
         return (
             f"compile_loop: build {context.direction.target} with {builder}, then correct from {source} with "
@@ -3535,9 +3580,14 @@ class CompileLoopStage:
         upstream counterpart. Under loop.provided_kernel_jit_note a kernel
         JIT failure in a kernel the harness provides (provided_kernel_failures)
         gets the template set's note (provided_kernel_text), then a line feed,
-        before that text, and its correction carries no skeleton.
+        before that text, and its correction carries no skeleton. Under
+        loop.missing_file_followup an attempt whose only errors are missing
+        files gets a follow-up in place of the correction (_follows_up,
+        _followed_up; task P17.80).
         """
         attempt = trial.attempts[-1]
+        if self._follows_up(trial):
+            return _followed_up(self.context, trial, expected)
         errors = stderr if stderr else diagnostics_text(prompt_diagnostics(attempt.diagnostics))
         provided = provided_kernel_failures(self.context, attempt) if self.on_provided else []
         if provided:
@@ -3545,6 +3595,21 @@ class CompileLoopStage:
         return _corrected(
             self.context, trial, self.name, expected, errors, run_error=False, carry_skeleton=not provided
         )
+
+    def _follows_up(self, trial: Trial) -> bool:
+        """Return True when the last attempt gets a follow-up for its missing files in place of a correction (P17.80).
+
+        Under loop.missing_file_followup: the attempt holds a file and every
+        error-severity diagnostic it has is a missing file (missing_only),
+        the request that made it was not itself a follow-up
+        (made_by_followup), and no restart is due (restart_due), since a due
+        restart replaces any correction.
+        """
+        if not self.on_followup:
+            return False
+        if not missing_only(trial.attempts[-1]) or made_by_followup(trial):
+            return False
+        return not restart_due(self.context, trial)
 
 
 @register("Stage", "run_loop")
@@ -4699,6 +4764,102 @@ def _restarted(context: RunContext, trial: Trial, asking: str, expected: Sequenc
     )
     notify(context.observer, ATTEMPT, trial, RESTART)
     return trial
+
+
+def missing_only(attempt: Attempt) -> bool:
+    """Return True when `attempt` holds a file and every error-severity diagnostic it has is MISSING_FILE (P17.80)."""
+    errors = [diagnostic for diagnostic in attempt.diagnostics if diagnostic.severity == "error"]
+    return bool(attempt.files) and bool(errors) and all(error.code == MISSING_FILE for error in errors)
+
+
+def made_by_followup(trial: Trial) -> bool:
+    """Return True when the request that made the trial's last attempt was a follow-up (FOLLOWUP; task P17.80)."""
+    index = trial.attempts[-1].index
+    stage = next((request.stage for request in reversed(trial.requests or []) if request.attempt_index == index), None)
+    return stage == FOLLOWUP
+
+
+def missing_paths(attempt: Attempt) -> list[str]:
+    """Return the paths of `attempt`'s MISSING_FILE errors, in the order of its diagnostics, each once."""
+    paths = [d.file for d in attempt.diagnostics if d.severity == "error" and d.code == MISSING_FILE and d.file]
+    return list(dict.fromkeys(paths))
+
+
+def _followed_up(context: RunContext, trial: Trial, expected: Sequence[str]) -> Trial:
+    """Return `trial` with a follow-up for its last attempt's missing files appended, recorded under FOLLOWUP.
+
+    Task P17.80 (loop.missing_file_followup). Three messages go in one
+    request: the last attempt's own prompt (user, read back from the text
+    store), its reply as kept (assistant), and the template set's
+    missing_file.txt with `files`, the missing paths joined by ", " (user),
+    its line feeds removed with fixes.prompt_newlines off. The reply becomes
+    the next attempt (_followup_attempt). A request past the model's
+    context ends the trial at CONTEXT_EXCEEDED (_context_end), with no
+    attempt appended. The runner refuses the key with a fragment set, so a
+    last attempt with no prompt raises ValueError.
+    """
+    previous = trial.attempts[-1]
+    if context.fragments or previous.prompt_ref is None:
+        raise ValueError(
+            f"{trial.trial_id}: loop.{MISSING_FILE_FOLLOWUP} sends the last attempt's prompt again, but the prompt "
+            "set is a fragment set or the attempt kept no prompt"
+        )
+    missing = missing_paths(previous)
+    ask = render(context.prompts, MISSING_FILE_PROMPT, {MISSING_FILE_FIELDS[0]: ", ".join(missing)})
+    if not fix_on(context, "prompt_newlines"):
+        ask = ask.replace("\n", "")
+    chat = [
+        Message("user", context.store.get(previous.prompt_ref)),
+        Message("assistant", previous.response_text),
+        Message("user", ask),
+    ]
+    try:
+        messages, reply = _send_chat(context, trial, FOLLOWUP, chat)
+    except ContextExceeded as error:
+        return _context_end(trial, FOLLOWUP, error)
+    attempt = _followup_attempt(context, previous, messages[-1].ref, reply, missing)
+    trial = _recorded(context, trial.with_attempt(attempt), FOLLOWUP, attempt.index, messages, attempt.response_text)
+    notify(context.observer, ATTEMPT, trial, FOLLOWUP)
+    return trial
+
+
+def _followup_attempt(
+    context: RunContext, previous: Attempt, prompt_ref: TextRef, reply: str, missing: Sequence[str]
+) -> Attempt:
+    """Return the attempt a follow-up's reply makes: `previous`'s files with the reply's files at `missing` added.
+
+    The reply is read for FILE blocks as generate reads one
+    (extract.unfenced_file_lines honored), with `missing` as the expected
+    paths, so a path still missing gets its MISSING_FILE error and any
+    other block error stays. A file at any other path is dropped with one
+    FOLLOWUP_IGNORED_FILE parse-stage warning naming it. The attempt is S1
+    when it holds a file and every error is MISSING_FILE, else S0; it keeps
+    its diff from `previous`'s files and is not built yet (_unbuilt_guards).
+    """
+    text, warnings = _storable(reply)
+    unfenced = extract_on(context, UNFENCED_FILE_LINES)
+    parsed = parse_file_blocks(text, missing, unfenced_file_lines=unfenced)
+    taken = {path: body for path, body in parsed.files.items() if path in missing}
+    ignored = [
+        _parse_warning(FOLLOWUP_IGNORED_FILE, f"{path}: the follow-up asked only for the missing files, so this one "
+                       "was not taken")
+        for path in parsed.files
+        if path not in missing
+    ]
+    files = {**previous.files, **taken}
+    diagnostics = [*warnings, *parsed.diagnostics, *ignored]
+    errors = [diagnostic for diagnostic in diagnostics if diagnostic.severity == "error"]
+    usable = bool(files) and all(error.code == MISSING_FILE for error in errors)
+    return Attempt(
+        index=previous.index + 1,
+        prompt_ref=prompt_ref,
+        response_text=text,
+        files=files,
+        diff_from_previous=unified_diff(previous.files, files),
+        stage_reached=PARSED if usable else NO_OUTPUT,
+        diagnostics=diagnostics,
+        guards=_unbuilt_guards(context),
+    )
 
 
 def _correction_messages(

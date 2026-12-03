@@ -555,7 +555,11 @@ class Request:
     names the loop stage that asked for it), or "restart" for a fresh
     generation that loop.restart_after asks in place of a correction
     (lassi.core.stages RESTART; task P17.25), whichever loop asked for it;
-    its attempt's prompt_ref is attempt 0's. `attempt_index` is the attempt
+    its attempt's prompt_ref is attempt 0's. It is "followup" for a
+    follow-up that loop.missing_file_followup asks for an attempt's missing
+    files (lassi.core.stages FOLLOWUP; task P17.80): its messages are that
+    attempt's prompt, its reply (role assistant), and the follow-up.
+    `attempt_index` is the attempt
     the reply became, and None for a request whose reply fills Trial.context.
     `messages` holds every message sent, in order, system messages included,
     each by text-store reference; `reply_ref` is the reply as kept, each lone

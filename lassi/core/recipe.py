@@ -226,6 +226,13 @@ LOOP_OPT_INS: dict[str, str] = {
         " set's host_compute.txt and given no final test, within loop.max_corrections; off leaves the guard a"
         " reading that changes no stage and asks no correction"
     ),
+    # Task P17.80, after the missing-file attempts of sweep22 and sweep23 (the improvement plan, step 2).
+    "missing_file_followup": (
+        "answer an attempt whose only errors are missing files with a follow-up in the same conversation (the"
+        " attempt's prompt, its reply, and the template set's missing_file.txt naming the missing paths) in place of"
+        " the correction, its reply's files at those paths added to the attempt's files, for any attempt a"
+        " follow-up did not make, within loop.max_corrections; off corrects a missing file as any other error"
+    ),
 }
 # The one LOOP_OPT_INS key that is an int (task P17.25): from 1 to the resolved loop.max_corrections, both included,
 # or any int of at least 1 when the loop is uncapped. The schema checks the type and _check_loop the cap.
@@ -1608,8 +1615,8 @@ def _check_loop(path: Path, data: Mapping[str, Any]) -> None:
     Rule 4), so under faithful: true a bool key set true
     (correct_on_mismatch, correct_on_sim_gap, coord_gap_as_error,
     restart_on_repeat, run_error_findings, provided_kernel_jit_note,
-    clean_reference_gap_as_error, and host_compute_as_error), or
-    RESTART_AFTER set at all, is refused.
+    clean_reference_gap_as_error, host_compute_as_error, and
+    missing_file_followup), or RESTART_AFTER set at all, is refused.
     Runs after the type check, so the loop section maps known names to
     their types. A bool set false, or a key absent, is never refused.
     RESTART_AFTER, an int of at least 1 by then, may not pass the resolved

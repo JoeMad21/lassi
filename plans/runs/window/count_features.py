@@ -6,8 +6,9 @@ Usage, on the build host from a clean commit (the run trees are read, never chan
 
 It reads <runs root>/runs/sweep-<stamp>-*/**/trial.json and writes one TSV row per trial: the run tree's name, the
 trial's direction, item, and run, its stage reached, alignment, corrections, and end reason, then the number of its
-requests per stage name (generate, compile_loop, run_loop, restart), the number that carry a looked-up note, and
-the number that carry a retrieved note (the codes lassi.core.stages writes, P17.26 and P17.22). Every value is
+requests per stage name (generate, compile_loop, run_loop, restart, and followup, task P17.80), the number that
+carry a looked-up note, and the number that carry a retrieved note (the codes lassi.core.stages writes, P17.26 and
+P17.22). Every value is
 copied or counted from a trial record or its run tree's name; none is a measurement of speed, and nothing here
 judges a request.
 """
@@ -18,7 +19,7 @@ import json
 import sys
 from pathlib import Path
 
-STAGES = ("generate", "compile_loop", "run_loop", "restart")
+STAGES = ("generate", "compile_loop", "run_loop", "restart", "followup")
 NOTES = ("looked-up", "retrieved")
 
 
