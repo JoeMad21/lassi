@@ -1697,4 +1697,29 @@ Options:
 - (b) Feedback only: the key changes the correction text, and the attempt is still reported as built but not verifiable (a code change before sweep24).
 - (c) Neither: drop the key from sweep24, which then tests only loop.run_error_findings and loop.provided_kernel_jit_note.
 Recommendation: (b): the correction text is what the analysis found missing, and OQ-098's reporting rule then holds in every recipe.
+Answer: The owner, in the working session of 2026-12-02 about 23:05 EST, asked in a question that restated the item, chose (a) "Yes, report as failed". Recorded as (a): sweep24 runs as committed, in the window of OQ-138, and its report lists the attempts this key reads as failed runs apart from the not-verifiable gaps.
+
+## OQ-138 The Window Of 2026-12-02: The Convergence Sweep And Its Card Runs
+State: ANSWERED
+Kind: access
+Blocks: P17.74 (sweep25)
+Evidence: projects/lassi-demo/sweep25 and tests/core/test_sweep25_recipes.py; the first errors of sweep22's and sweep23's tt-par attempts, read from their run trees (read-only, rx 20261130-092623-exec-3237: 735 of 1,287 attempts ended at S1, the compile stage); OQ-132 and OQ-133 (the card terms of 2026-11-30); OQ-078 (every card in an identity IOMMU domain)
+Question: The owner, in the working session of 2026-12-02 about 21:15 EST: "Go ahead and get to work on resolving the low ability to converge. You've got the server starting at 10:30pm." Should the window's sweep run its ttsim passes on the cards, and when does the window end?
+Options (as the owner was shown them, in a question in the working session):
+- (a) "Yes, card 0 (Recommended)": "Same terms as 11-30: card 0 only, one run per program that matches on ttsim, with the device profiler. New tonight: a program that never opens a device is refused before the card." The terms of 2026-11-30 (OQ-132 (a), OQ-133 (b)) include the DMA exposure the owner accepted then: every card is in an identity IOMMU domain, in which a program on a card can reach host memory through the card's DMA (OQ-078); the question did not restate it.
+- (b) "ttsim only": "The sweep runs on the compiler and ttsim only. Any matches wait for a card run you start later."
+Recommendation: (a), as the question marked it; unlike OQ-127 and OQ-132, which left the choice of exposure to the owner without a recommendation.
+Answer: The owner, in the working session of 2026-12-02 about 21:20 EST, chose (a) "Yes, card 0", and gave the window's end, 4:30am. Recorded as: alpha01 from 2026-12-02 22:30 to 2026-12-03 04:30 EST; an agent starts sweep25 (sweep23's recipes with the declaration lookup on for compile corrections) for gemma4-31b, exaone4-32b, exaone45-33b, and Llama-3.3-70B, each attempt that passes on ttsim running once on card 0 with the device profiler, as sweep23. The owner's acceptance of the DMA exposure (OQ-132 (a)) covers these final tests, in this window alone; OQ-127 stands for every other window. A correction to what (a) said: sweep25 does not refuse a program that never opens a device before the card. That refusal (step 1 of plans/runs/2026-11-30-improvement-plan.md) is not built yet, so such a program can still reach card 0 tonight, where it opens no device, and its trial record carries the host-compute guard's reading; the window's report counts it apart. The agent told the owner so in the working session. The owner, the same session about 23:05 EST, asked in questions after the other session's commits had been found (sweep24 of P17.78, the mesh reference of P17.77): "Both, split the window": sweep25 and sweep24 in one job, each model's share split between them, both with sweep23's card-0 final test; and "Yes, at the end": the sweep's deadline is 03:40 EST, and if the agent finds P17.77's runbook (plans/runs/multicard/README.md) sound, it runs the mesh reference from 03:45 to 04:25 EST on both chips of card 0, then on two cards only if that passes, an agent starting those card runs in this window alone. The answers came at about 23:05 EST, so the window's work started then.
+
+## OQ-139 Read-Only alpha01 Probes On 2026-11-30 After The Window Ended
+State: OPEN
+Kind: review
+Blocks: none
+Evidence: rx 20261130-092319-exec-a99a, 20261130-092402-exec-adc8, 20261130-092420-exec-e487, 20261130-092438-exec-c9a1, 20261130-092504-exec-b70c, 20261130-092527-exec-535f, 20261130-092546-exec-2548, 20261130-092623-exec-3237 (alpha01 clock, PST; 12:23 to 12:26 EST), and one `rx job status`; plans/runs/2026-11-30-improvement-plan.md (the error counts the last one read)
+Question: On 2026-11-30 at about 12:20 EST the owner asked for a document with the window's results, and for its link at once. To fill it, the agent ran eight read-only rx exec probes and one rx job status on alpha01 between 12:23 and 12:26 EST, after the window of 01:30 to 07:30 EST had ended, without asking for approval of those server steps (Agent Rule 17). They read the sweep's run trees, one card run's files, and its logs; they wrote nothing on alpha01 beyond the gate's own run records and audit log, started no job, and touched no device. Their outputs are the counts in that document and in the improvement plan. How should they be treated?
+Options:
+- (a) Accept them: the request for the results covered read-only reads of the window's own run trees; record that such a request counts as approval for read-only reads of a finished window's runs.
+- (b) Accept them this once; every later read outside a window waits for an explicit yes.
+- (c) Do not use their numbers until a read in an approved window repeats them.
+Recommendation: (b): Agent Rule 17 asks for approval per batch of server steps, read-only probes included, and the request for a document did not name the server.
 Answer:

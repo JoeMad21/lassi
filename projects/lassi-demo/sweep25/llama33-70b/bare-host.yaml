@@ -1,0 +1,16 @@
+# sweep25 (task P17.74), rung bare-host for llama33-70b:
+# sweep23's recipe, which this extends and whose comments hold but one: unlike the base's rungs
+# (tt-par-30b-base.yaml: "API packs are off"), each names a context pack, here tt-metalium-5280a9cf-full for tt,
+# so that the declaration lookup (task P17.26) runs for compile corrections. For each identifier a compile error
+# names, the correction prompt carries its declarations from the pack's header parts (the pinned tt-metal 5280a9cf
+# headers, declarations only, no programming example; each skipped whole past 16000 characters in all), and for one
+# with no declaration, up to 3 declared names nearest to it. No other pack text reaches a prompt (no summarize or
+# verbatim stage), and the base's reason, the docs corpus, does not apply to a pack built from headers. The rung
+# names stay sweep23's, so a bare rung here carries the pack too. Nothing else changes, so sweep23 is its control.
+# Every attempt builds and runs on ttsim, a simulator, first; one whose ttsim run passes the oracle runs once on the
+# Wormhole cards, card 0. An agent starts these only in the owner's window of
+# 2026-12-02 22:30 to 2026-12-03 04:30 EST (OQ-138); OQ-127 stands for every other window.
+# Exploratory; development items only.
+extends: ../../sweep23/llama33-70b/bare-host.yaml
+context: [tt-metalium-5280a9cf-full]  # run-suite.sh builds it with tools/build_tt_context.py
+lookup: {max_chars: 16000, prompts: [correct], nearest: 3}
