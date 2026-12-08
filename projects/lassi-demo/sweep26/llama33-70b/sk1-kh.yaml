@@ -1,0 +1,17 @@
+# sweep26 (task P17.74), rung sk1-kh for llama33-70b: sweep25's recipe with no final test, for the owner's window of
+# 2026-12-07 21:00 to 2026-12-08 00:00 EST (OQ-142): the Wormhole cards are no longer in alpha01 (lspci lists no
+# Tenstorrent device on 2026-12-07; host up since 2026-12-03), so the card test sweep25 inherits cannot run,
+# and a recipe cannot unset an inherited key. This file extends sweep22's recipe of the same rung and sets each
+# top-level key whose resolved value in sweep25 differs from it, whole, final_executor left out, so its resolved
+# recipe is sweep25's without final_executor (tests/core/test_sweep26_recipes.py). Every attempt builds with the
+# pinned toolchains and runs on ttsim, a simulator; nothing runs on a card. Exploratory; development items only.
+extends: ../../sweep22/gemma4-31b/sk1-kh.yaml
+context: [tt-metalium-5280a9cf-kh]
+llm:
+  sampling: {max_tokens: 8192, temperature: 0.6, top_p: 0.9}
+lookup:
+  max_chars: 16000
+  nearest: 3
+  prompts: [correct]
+model: {backend: openai_compat, id: furiosa-ai/Llama-3.3-70B-Instruct-FP8-dynamic, timeout_s: 3600}
+sandbox: {mem_gb: 32, network: false, wall_s: baseline_x10}

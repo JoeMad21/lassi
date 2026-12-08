@@ -8,7 +8,8 @@
 # second pass of the window uses projects/lassi-demo/sweep2 and models2.tsv.
 # For each model, in order: skip it when its artifact is not in $HF_HOME or less than 30 minutes are left; poll
 # `furiosa-smi status` every 60 s (each poll logged in card-polls.txt) until enough cards are free, then pick
-# them (npu0 to npu7, each at 0.00 GiB; Agent Rule 8 as the owner changed it on 2026-10-22, OQ-071); serve it
+# them (npu0 to npu15, each at 0.00 GiB; Agent Rule 8 as the owner changed it on 2026-10-22, OQ-071, and the
+# owner's widening to the host's sixteen cards on 2026-12-07, OQ-142); serve it
 # on 127.0.0.1:8123 and wait for /v1/models to list its id; run its recipes side by side under one time limit, the
 # time left shared among the models still to run (at most SWEEP_MAX_SHARE seconds, 3000 when unset): every
 # <recipe dir>/<slug>/<combo>-<half>.yaml when that directory exists (the fifth pass, one recipe per feature
@@ -42,9 +43,9 @@ ts() { date '+%Y-%m-%dT%H:%M:%S%z'; }
 left() { echo $((deadline - $(date +%s))); }
 
 free_cards() {
-  # One npuN per line: each of npu0 to npu7 whose memory reads 0.00 GiB.
+  # One npuN per line: each of npu0 to npu15 whose memory reads 0.00 GiB, in the order furiosa-smi lists them.
   # A row reads "| RNGD | npuN | <used>/<total> GiB (<pct>) | <utilization> |"; memory is the field holding GiB.
-  furiosa-smi status 2>/dev/null | grep -a -E '\| npu[0-7] ' |
+  furiosa-smi status 2>/dev/null | grep -a -E '\| npu([0-9]|1[0-5]) ' |
     awk -F'|' '{card=$3; gsub(/ /, "", card); used="";
                 for (i = 4; i <= NF; i++) if ($i ~ /GiB/) { split($i, mem, "/"); used=mem[1]; gsub(/ /, "", used); break }
                 if (used == "0.00") print card}'
