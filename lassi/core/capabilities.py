@@ -61,7 +61,8 @@ WATCHER_CODE = "watcher"
 # executor's count_cores setting; plans/spikes/ttsim-cores.md): a run-stage note naming how many worker cores ran a
 # kernel, read from the Watcher's last complete dump of a rerun. A count of cores, never a time (Agent Rule 2); the
 # stages never put it into a prompt (lassi.core.stages prompt_diagnostics drops it, and run_findings and gap_findings
-# read only WATCHER_CODE notes and error findings), and the baseline keeps a target reference's beside the attempts'.
+# read only WATCHER_CODE notes and error findings) but under loop.spread_correction (task P17.73), whose correction
+# names the grid's worker count when one core ran, and the baseline keeps a target reference's beside the attempts'.
 CORES_CODE = "cores"
 
 # The capability of a Toolchain that lowers a compute-only source unit to MLIR for the generation prompt (task P17.41;

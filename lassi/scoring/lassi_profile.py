@@ -34,7 +34,8 @@ Components of a trial (task P2.7), each a float, or None with a note:
   (BASELINE_ENDS: baseline-compile, baseline-run, baseline-disagree, or
   sim-gap; the model was never asked); a trial with attempts that ended at
   sim-gap, or whose standing attempt carries the run-stage note coded
-  sim-gap, which run_loop adds only under loop.correct_on_sim_gap
+  sim-gap, which run_loop adds under loop.correct_on_sim_gap (and, for a
+  spread chain's gap attempt, under loop.spread_correction, task P17.73)
   (lassi.core.record gap_noted; task P17.35, OQ-098), whatever the trial's
   end reason (the gap note, task P4.6: the output that stands came from a
   run that stopped at a simulator gap, which is not a model error, whatever
@@ -52,7 +53,8 @@ Components of a trial (task P2.7), each a float, or None with a note:
 - first_try: 1.0 when correct is 1.0 and final.corrections is 0, None when
   correct is None (with correct's note), else 0.0.
 - sim_t, sim_t_c, sim_l: lassi.scoring.similarity over the text-mode
-  reference target and the last attempt's target file ("" when that attempt
+  reference target and the result attempt's target file (lassi.core.record
+  result_attempt: the last attempt, or the spread-kept one; "" when that attempt
   has none). Each note names the interpreter that computed the value. None
   when the trial holds no attempt.
 - sim_t_tiktoken (task P4.15; OQ-022, OQ-031): the notebook's tiktoken
@@ -65,7 +67,7 @@ Components of a trial (task P2.7), each a float, or None with a note:
   correction-cap, else 0.0, so 0.0 for a gap left at the cap under
   loop.correct_on_sim_gap, which ends the trial at sim-gap. fence_quirk:
   the number of fence-quirk diagnostics over all attempts.
-- compiled: 1.0 when the last attempt reached S4 or S5. compiled_first_try:
+- compiled: 1.0 when the result attempt (result_attempt) reached S4 or S5. compiled_first_try:
   1.0 when compiled is 1.0 and final.corrections is 0. Both are None for a
   trial that ended at the baseline and 0.0 for any other trial with no
   attempt.
@@ -77,7 +79,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -85,7 +87,7 @@ from lassi.bench import Direction, Suite, load_suite
 from lassi.core.capabilities import READS_BENCH_SOURCES
 from lassi.core.fragments import as_text_mode
 from lassi.core.interfaces import Score
-from lassi.core.record import RunInfo, Trial, gap_noted, standing_attempt
+from lassi.core.record import Attempt, RunInfo, Trial, gap_noted, result_attempt, standing_attempt
 from lassi.core.registry import register
 from lassi.scoring import similarity
 from lassi.scoring.similarity import TokenEncoding, measure
@@ -245,7 +247,8 @@ def outcome_components(trial: Trial, notes: Mapping[str, str]) -> tuple[dict[str
         values[COMPILED] = values[COMPILED_FIRST_TRY] = None
         written[COMPILED] = written[COMPILED_FIRST_TRY] = f"{notes[BASELINE]} ({end})"
     else:
-        compiled = bool(trial.attempts) and trial.attempts[-1].stage_reached in COMPILED_STAGES
+        result = result_attempt(trial)
+        compiled = result is not None and result.stage_reached in COMPILED_STAGES
         values[COMPILED] = float(compiled)
         values[COMPILED_FIRST_TRY] = float(compiled and first)
     return values, written
@@ -323,7 +326,7 @@ class LassiProfile:
         return Score(components=components, scalar=components[self.profile.scalar], notes=ordered)
 
     def similarity_components(self, trial: Trial) -> tuple[dict[str, float | None], dict[str, str]]:
-        """Return sim_t, sim_t_c, sim_l, and sim_t_tiktoken of the last attempt's target file, each with a note.
+        """Return sim_t, sim_t_c, sim_l, and sim_t_tiktoken of the result attempt's target file, each with a note.
 
         Each note names the interpreter that computed the value, and
         sim_t_tiktoken's also the encoding and the tiktoken version; a
@@ -336,7 +339,7 @@ class LassiProfile:
             why = notes[NO_ATTEMPT] if end is None else f"{notes[BASELINE]} ({end})"
             return dict.fromkeys(SIMILARITY), dict.fromkeys(SIMILARITY, why)
         name, reference = self.reference_target(trial)
-        candidate = trial.attempts[-1].files.get(name, "")
+        candidate = cast(Attempt, result_attempt(trial)).files.get(name, "")
         values = measure(reference, candidate)
         tokens = similarity.sim_t_tiktoken(reference, candidate, self.encoding)
         found = {"sim_t": values.sim_t, "sim_t_c": values.sim_t_c, "sim_l": values.sim_l, SIM_T_TIKTOKEN: tokens}

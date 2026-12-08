@@ -236,7 +236,8 @@ The runner checks either kind before any model is asked.
   option (a), the owner's answer of 2026-10-25). An opt-in departure from
   upstream, whose loop runs on no simulator; the loader refuses it under
   faithful: true, the runner with a fragment set (as run_loop does), and
-  with it off or absent nothing here changes. With it true, an attempt
+  with it off or absent nothing here changes, but for a spread chain's gap
+  attempt under loop.spread_correction (Spread corrections, below). With it true, an attempt
   whose run stopped at a gap with no jit-stage error keeps its record as
   above (S4, Attempt.run as the run gave it, no run-error) and gains one
   run-stage note, code SIM_GAP_NOTE, naming the class (gap_note): the
@@ -331,6 +332,27 @@ The runner checks either kind before any model is asked.
   dropped with a FOLLOWUP_IGNORED_FILE warning (_followup_attempt); the
   new attempt is then built or corrected as any other, under the one count
   and cap, and an attempt a follow-up made gets the ordinary correction.
+
+  Spread corrections (task P17.73). The bool opt-in loop.spread_correction,
+  off when absent, refused as the keys above are, and by the runner when
+  the target's executor does not set count_cores: an attempt that passed
+  (every output judged and passed, and its final test passed when there is
+  one) whose run's core-count note (core_count) reads one of M worker
+  cores, M at least 2, while its outputs span more than M tiles (each
+  output's elements over TILE_ELEMENTS, rounded up), gets one correction
+  before the loop ends, once per trial and below the cap (_spread_due),
+  recorded under SPREAD: correct.txt with the set's spread.txt (cores M,
+  tiles T; spread_text) as its error text. The new attempt is built, run,
+  and corrected as any other; a pass ends the loop. When the trial ends
+  without a pass after it (spread_source), the attempt that passed before
+  it gains a SPREAD_KEPT note, stands (lassi.core.record standing_attempt),
+  and the end reason becomes SPREAD_KEPT naming it and the later chain's
+  end (_kept); every later attempt and request stays. A chain that stops at
+  a simulator gap with loop.correct_on_sim_gap off gives its gap attempt
+  the gap note first (_with_gap_note), so the profiles still read it as a
+  gap; a chain the execution gate stops (fixes.execution_gate off) sets no
+  end reason and keeps no earlier pass; without loop.correct_on_mismatch no
+  pass is judged, so the key never acts.
 
   The final test (the recipe's final_executor section; task P17.55, the
   owner's answer to OQ-099: "SIlicon [sic] is there as a final test gate"). An
@@ -564,6 +586,7 @@ import difflib
 import errno
 import functools
 import hashlib
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -632,6 +655,7 @@ from lassi.core.record import (
     NO_PROGRAM,
     NOT_BUILT,
     SIM_GAP_NOTE,
+    SPREAD_KEPT,
     Alignment,
     Attempt,
     Diagnostic,
@@ -645,6 +669,7 @@ from lassi.core.record import (
     RunInfo,
     TextRef,
     Trial,
+    gap_noted,
     standing_attempt,
     unified_diff,
 )
@@ -652,6 +677,7 @@ from lassi.core.registry import DEFAULT_REGISTRY, Registry, register
 from lassi.core.store import BlobStore, TextStore
 from lassi.core.tolerance import STAT_FIELDS, Tolerance, within
 from lassi.executors.workdir import build_dir, fresh_build_dir
+from lassi.harness.lassi_io import LassiIOError, read_array
 from lassi.prompts import render
 from lassi.prompts.dialect_defs import DialectDefs, error_names, line_names, nearest_names
 from lassi.prompts.examples import Example
@@ -824,6 +850,18 @@ MISSING_FILE_PROMPT = "missing_file"
 MISSING_FILE_FIELDS = ("files",)
 FOLLOWUP = "followup"
 FOLLOWUP_IGNORED_FILE = "followup-ignored-file"
+# SPREAD_CORRECTION (task P17.73) asks one correction, recorded under SPREAD, of an attempt that passed on one of M
+# worker cores (its core-count note, CORES_CODE, from the executor's count_cores) while its outputs span more than M
+# tiles (TILE_ELEMENTS elements each, a 32 x 32 tile): correct.txt with SPREAD_PROMPT, fields cores (M) and tiles,
+# as its error text.
+# When the chain after it ends without a pass, the earlier attempt stands: it gains a SPREAD_KEPT note
+# (lassi.core.record) and the trial ends at SPREAD_KEPT.
+SPREAD_CORRECTION = "spread_correction"
+SPREAD_PROMPT = "spread"
+SPREAD_FIELDS = ("cores", "tiles")
+SPREAD = "spread"
+TILE_ELEMENTS = 1024
+_CORES_USED = re.compile(r"cores used: (\d+) of (\d+) worker cores")
 # Each feedback key with the templates (name -> fields) its words need in the recipe's template set.
 FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     RUN_ERROR_FINDINGS: {FINDINGS_HEAD_PROMPT: ()},
@@ -831,6 +869,7 @@ FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     CLEAN_REFERENCE_GAP_AS_ERROR: {REFERENCE_GAP_PROMPT: REFERENCE_GAP_FIELDS},
     HOST_COMPUTE_AS_ERROR: {HOST_COMPUTE_PROMPT: ()},
     MISSING_FILE_FOLLOWUP: {MISSING_FILE_PROMPT: MISSING_FILE_FIELDS},
+    SPREAD_CORRECTION: {SPREAD_PROMPT: SPREAD_FIELDS},
 }
 # The stage name of a restart's Request and progress events (loop.restart_after, task P17.25): its own, never the
 # name of the loop that asked for it.
@@ -3661,6 +3700,8 @@ class RunLoopStage:
         self.on_findings = loop_flag(context, RUN_ERROR_FINDINGS)
         self.on_reference = loop_flag(context, CLEAN_REFERENCE_GAP_AS_ERROR)
         self.on_host = loop_flag(context, HOST_COMPUTE_AS_ERROR)
+        self.on_spread = loop_flag(context, SPREAD_CORRECTION)
+        refuse_with_fragments(context, SPREAD_CORRECTION, "spread correction")
         refuse_with_fragments(context, RUN_ERROR_FINDINGS, "list of the simulator's findings")
         refuse_with_fragments(context, CLEAN_REFERENCE_GAP_AS_ERROR, "reference-gap correction")
         refuse_with_fragments(context, HOST_COMPUTE_AS_ERROR, "host-compute correction")
@@ -3722,8 +3763,17 @@ class RunLoopStage:
         passed the oracle gets its final test (_final_test): a pass ends the
         loop, and a failure is read as a failed run is, with its own text
         (_FinalFailure), under the same cap, which ends the trial at
-        `correction-cap` naming the final test (_final_cap_end).
+        `correction-cap` naming the final test (_final_cap_end). Under
+        loop.spread_correction a pass on one of the grid's cores, its outputs
+        spanning more tiles than the grid has cores, gets one spread
+        correction (_spread_due, _spread; task P17.73) before the loop ends,
+        and when the chain after it ends without a pass the earlier pass
+        stands (_kept).
         """
+        return self._kept(self._loop(trial))
+
+    def _loop(self, trial: Trial) -> Trial:
+        """Return `trial` run and corrected as __call__ says, before a spread chain's end is read (_kept)."""
         context = self.context
         compile_loop = CompileLoopStage(context=context)
         trial = compile_loop(trial)
@@ -3752,8 +3802,18 @@ class RunLoopStage:
                 elif outputs is None:
                     trial, failure = self._final_test(trial)
                     if failure is None:
-                        break
+                        if not self._spread_due(trial):
+                            break
+                        trial = self._spread(trial)
+                        if trial.final.end_reason is not None:
+                            return trial
+                        trial = compile_loop(trial)
+                        continue
             elif self._gap(trial, run) is not None and not self.on_gap:
+                if spread_source(trial) is not None:
+                    # _kept will replace the sim-gap end, the only mark of the gap attempt without
+                    # loop.correct_on_sim_gap, so the attempt takes the gap note (task P17.73).
+                    trial = _with_gap_note(trial, str(run.sim_gap))
                 return _ended(trial, SIM_GAP, _gap_message(index, str(run.sim_gap)))
             if cap is not None and index >= cap:
                 if host:
@@ -3814,6 +3874,89 @@ class RunLoopStage:
             head = findings_head(context.prompts) if self.on_findings else None
             errors = run_error_text(run, limits, context.fragments, simulator=simulator, findings=head)
         return _corrected(context, trial, self.name, expected, errors, run_error=True)
+
+    def _spread_due(self, trial: Trial) -> bool:
+        """Return True when the last attempt, a pass, gets the one spread correction (task P17.73).
+
+        Under loop.spread_correction: no spread request was made in the trial
+        yet (spread_source); the correction count is below the cap; every
+        output of the attempt's run passed the oracle (judged_pass); its run
+        carries a core-count note reading one of M worker cores, M at least 2
+        (core_count); and its outputs span more than M tiles (_output_tiles).
+        """
+        if not self.on_spread or spread_source(trial) is not None:
+            return False
+        attempt, cap = trial.attempts[-1], self.context.max_corrections
+        if (cap is not None and attempt.index >= cap) or not judged_pass(attempt):
+            return False
+        counted = core_count(attempt)
+        if counted is None or counted[0] != 1 or counted[1] < 2:
+            return False
+        tiles = self._output_tiles(attempt)
+        return tiles is not None and tiles > counted[1]
+
+    def _spread(self, trial: Trial) -> Trial:
+        """Return `trial` with the spread correction of its last attempt appended, recorded under SPREAD (P17.73).
+
+        It is correct.txt with the attempt's files and, as its error text,
+        the template set's spread.txt with cores, the grid's worker count, and
+        tiles, the outputs' tile count (spread_text), sent as a run
+        correction (_corrected), so it carries no compile-only context block.
+        """
+        attempt = trial.attempts[-1]
+        counted, tiles = core_count(attempt), self._output_tiles(attempt)
+        if counted is None or tiles is None:
+            raise ValueError(f"{trial.trial_id}: a spread correction needs a core count and the outputs' tiles")
+        text = spread_text(self.context.prompts, counted[1], tiles)
+        return _corrected(self.context, trial, SPREAD, target_files(self.context), text, run_error=True)
+
+    def _output_tiles(self, attempt: Attempt) -> int | None:
+        """Return the tiles the attempt's recorded outputs span: each output's elements / TILE_ELEMENTS, rounded up.
+
+        None when the run recorded no output files or one cannot be read as
+        a lassi_io array.
+        """
+        if not attempt.run.outputs:
+            return None
+        blobs = BlobStore(self.context.store.root)
+        tiles = 0
+        for path in stored_files(blobs, attempt.run.outputs).values():
+            try:
+                shape = read_array(path).shape
+            except (LassiIOError, OSError):
+                return None
+            tiles += math.ceil(math.prod(shape) / TILE_ELEMENTS)
+        return tiles
+
+    def _kept(self, trial: Trial) -> Trial:
+        """Return `trial` with the earlier pass standing when its spread chain ended without a pass (task P17.73).
+
+        Under loop.spread_correction, a trial that ended (any end reason)
+        after a spread request (spread_source) did not pass after it: the
+        attempt the spread asked about gains a SPREAD_KEPT run-stage note,
+        so standing_attempt returns it, and the end reason becomes SPREAD_KEPT
+        naming that attempt and the end the later chain met. Every later
+        attempt and request stays. Any other trial is returned unchanged.
+        """
+        source = spread_source(trial) if self.on_spread else None
+        reason = trial.final.end_reason
+        if source is None or reason is None:
+            return trial
+        note = Diagnostic(
+            stage="run",
+            severity="note",
+            code=SPREAD_KEPT,
+            message=f"this attempt passed before its spread correction, whose chain ended at {reason.code}; it stands",
+        )
+        attempts = [
+            dataclasses.replace(item, diagnostics=[*item.diagnostics, note]) if item.index == source else item
+            for item in trial.attempts
+        ]
+        message = (
+            f"attempt {source} stands: it passed before its spread correction, and the chain after it ended at "
+            f"{reason.code}: {reason.message}"
+        )
+        return _ended(dataclasses.replace(trial, attempts=attempts), SPREAD_KEPT, message)
 
     def _host_only(self, trial: Trial) -> bool:
         """Return True under loop.host_compute_as_error when the last attempt's host-compute guard reads True.
@@ -4002,6 +4145,12 @@ class RunLoopStage:
                 " and each clean run whose host-compute guard reads that it computes on the host CPU, read as a "
                 f"failed run with {context.prompts}/{HOST_COMPUTE_PROMPT}.txt and given no final test "
                 f"(loop.{HOST_COMPUTE_AS_ERROR})"
+            )
+        if self.on_spread:
+            mismatch += (
+                ", asking once, of a pass on one of the grid's cores whose outputs span more tiles than the grid has "
+                f"cores, for the work split over the grid with {context.prompts}/{SPREAD_PROMPT}.txt, the earlier pass "
+                f"standing when the chain after it does not pass (loop.{SPREAD_CORRECTION})"
             )
         if context.final is not None:
             mismatch += (
@@ -4399,6 +4548,61 @@ def _final_cap_end(trial: Trial, cap: int) -> Trial:
         f"a failed final test on {name} remained after {cap} correction(s), the cap loop.max_corrections sets"
     )
     return _ended(trial, CORRECTION_CAP, message)
+
+
+def _with_gap_note(trial: Trial, gap: str) -> Trial:
+    """Return `trial` with gap_note(`gap`) on its last attempt, unless that attempt carries a sim-gap note already."""
+    attempt = trial.attempts[-1]
+    if gap_noted(attempt):
+        return trial
+    noted = dataclasses.replace(attempt, diagnostics=[*attempt.diagnostics, gap_note(gap)])
+    return dataclasses.replace(trial, attempts=[*trial.attempts[:-1], noted])
+
+
+def judged_pass(attempt: Attempt) -> bool:
+    """Return True when the oracle judged every output of `attempt`'s run and each passed (task P17.73)."""
+    outputs = attempt.alignment.outputs
+    return bool(outputs) and all(entry.passed for entry in outputs or [])
+
+
+def core_count(attempt: Attempt) -> tuple[int, int] | None:
+    """Return (cores that ran a kernel, worker cores) from `attempt`'s core-count note (CORES_CODE), or None.
+
+    The note is the executor's under count_cores (task P17.70; lassi.executors.ttsim cores_note), read by its
+    message's form "cores used: <n> of <m> worker cores"; the last such note counts.
+    """
+    for item in reversed(attempt.diagnostics):
+        if _is_cores_note(item):
+            match = _CORES_USED.search(item.message or "")
+            if match:
+                return int(match.group(1)), int(match.group(2))
+    return None
+
+
+def spread_source(trial: Trial) -> int | None:
+    """Return the index of the attempt a spread correction asked about, or None when the trial made none (P17.73).
+
+    It is the attempt before the reply of the trial's spread request
+    (Request.stage SPREAD); a spread request the backend refused as past its
+    context records no request, so a trial that ended at CONTEXT_EXCEEDED
+    naming SPREAD gives its last attempt.
+    """
+    for request in trial.requests or []:
+        if request.stage == SPREAD and request.attempt_index is not None:
+            return request.attempt_index - 1
+    reason = trial.final.end_reason
+    if reason is not None and reason.code == CONTEXT_EXCEEDED and reason.message.startswith(f"{SPREAD}:"):
+        return trial.attempts[-1].index
+    return None
+
+
+def spread_text(prompts: str, cores: int, tiles: int) -> str:
+    """Return the spread correction's error text: template set `prompts`' spread.txt with cores and tiles (P17.73).
+
+    Its trailing line feeds are dropped; its words name no item or kernel [DESIGN].
+    """
+    fields = {SPREAD_FIELDS[0]: str(cores), SPREAD_FIELDS[1]: str(tiles)}
+    return render(prompts, SPREAD_PROMPT, fields).rstrip("\n")
 
 
 def host_compute_error() -> Diagnostic:

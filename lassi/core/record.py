@@ -74,6 +74,10 @@ SIM_GAP_NOTE = "sim-gap"
 # DEVICE_TIMING_NOTE (task P17.42) is the code of the run-stage note an executor gives a run whose device time it was
 # asked for but could not read whole (lassi.executors.tt_profiler): RunInfo.device_timing is then None, never partial.
 DEVICE_TIMING_NOTE = "device-timing"
+# SPREAD_KEPT (task P17.73) is both an end reason and the code of the run-stage note run_loop puts, under
+# loop.spread_correction, on the attempt that passed before a spread correction whose chain ended without a pass:
+# that attempt stands (standing_attempt, spread_kept).
+SPREAD_KEPT = "spread-kept"
 END_REASONS = (
     "baseline-compile",
     "baseline-run",
@@ -82,6 +86,7 @@ END_REASONS = (
     "upstream-crash",
     "sim-gap",
     "context-exceeded",
+    SPREAD_KEPT,
 )
 # The three guard outcomes of Guards, by field name: what a score reads (lassi.scoring.df_v0 guard_state).
 GUARD_OUTCOMES = ("host_compute", "harness_tamper", "oracle_access")
@@ -1097,18 +1102,46 @@ def standing_attempt(trial: Trial) -> Attempt | None:
     It is the last attempt that ran: the last one whose Attempt.run holds
     stdout (run.stdout_ref is set), whether or not later attempts exist that
     did not run, so stale output past the execution gate stands (bible
-    Oracles). Final.alignment is its alignment mean.
+    Oracles). Final.alignment is its alignment mean. An attempt that carries
+    the spread-kept note (spread_kept; task P17.73) stands in its place: it
+    passed before a spread correction whose chain ended without a pass.
     """
+    kept = [attempt for attempt in trial.attempts if spread_kept(attempt)]
+    if kept:
+        return kept[-1]
     ran = [attempt for attempt in trial.attempts if attempt.run.stdout_ref is not None]
     return ran[-1] if ran else None
+
+
+def result_attempt(trial: Trial) -> Attempt | None:
+    """Return the attempt a trial's result is read from: the spread-kept attempt when one stands, else the last one.
+
+    Task P17.73: when a spread correction's chain ended without a pass, the
+    attempt that passed before it carries the spread-kept note (spread_kept)
+    and the trial's stage, the lassi profile's compiled and similarity
+    reads, and df-v0's R_final come from it; otherwise from the last
+    attempt, as before. None for a trial with no attempt.
+    """
+    kept = [attempt for attempt in trial.attempts if spread_kept(attempt)]
+    if kept:
+        return kept[-1]
+    return trial.attempts[-1] if trial.attempts else None
+
+
+def spread_kept(attempt: Attempt) -> bool:
+    """Return True when `attempt` carries a run-stage note coded SPREAD_KEPT (task P17.73; loop.spread_correction)."""
+    return any(
+        item.stage == "run" and item.severity == "note" and item.code == SPREAD_KEPT for item in attempt.diagnostics
+    )
 
 
 def gap_noted(attempt: Attempt) -> bool:
     """Return True when `attempt` carries a run-stage note coded SIM_GAP_NOTE: its run stopped at a simulator gap.
 
-    run_loop adds that note only under loop.correct_on_sim_gap (OQ-098;
-    lassi.core.stages gap_note), so with the key off or absent no attempt
-    carries it. It is the record's mark of a gap attempt that the trial's
+    run_loop adds that note under loop.correct_on_sim_gap (OQ-098;
+    lassi.core.stages gap_note), and under loop.spread_correction to the
+    gap attempt of a spread chain (task P17.73); with both off or absent
+    no attempt carries it. It is the record's mark of a gap attempt that the trial's
     end reason does not name, as the score profiles read it (lassi.scoring
     df_v0 and lassi_profile).
     """

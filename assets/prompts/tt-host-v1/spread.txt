@@ -1,0 +1,3 @@
+the program passed, but only one of the device's $cores worker cores ran a kernel, while its outputs span $tiles
+tiles. Split the work over the device's compute grid: give each core its own share of the output tiles, launch the
+kernels on every core that has a share, and keep the outputs exactly as they are.

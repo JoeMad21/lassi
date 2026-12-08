@@ -39,7 +39,8 @@ Readings of the Result Record (task P2.6):
 - The trial's single_turn component is attempt 0's R. Its multi_turn
   component, which is also its scalar and final.score, is R_final minus
   correction_penalty x final.corrections, where R_final is the R of the
-  last attempt, a stale-output attempt included: each attempt is scored by
+  result attempt (lassi.core.record result_attempt: the last attempt, or the
+  spread-kept one under loop.spread_correction), a stale-output attempt included: each attempt is scored by
   its own record (a gap attempt's R is None, below). A guard violation
   on any attempt, the last or an earlier one, puts guard_violation in place
   of R_final, so a later correction never washes a violation out of the
@@ -51,7 +52,8 @@ The reading of a sim-gap attempt (task P4.6; task P17.35, OQ-098): a gap
 attempt is one whose run stopped at a simulator gap (gap_attempt): the last
 attempt of a trial whose final.end_reason is sim-gap (ended_at_gap), or any
 attempt that carries the run-stage note coded sim-gap, which run_loop adds
-only under loop.correct_on_sim_gap (lassi.core.record gap_noted), so a gap
+under loop.correct_on_sim_gap, and to a spread chain's gap attempt under
+loop.spread_correction (lassi.core.record gap_noted), so a gap
 attempt that a later attempt follows is read the same way. A gap is not a
 model error, and the simulator could not complete the run, so the run holds
 no evidence either way: its R is None (not computed), neither a failed S4
@@ -85,7 +87,7 @@ import yaml
 
 from lassi.core.capabilities import SCORES_ATTEMPTS
 from lassi.core.interfaces import Score
-from lassi.core.record import GUARD_OUTCOMES, STAGES, Attempt, Guards, ScoreBreakdown, Trial, gap_noted
+from lassi.core.record import GUARD_OUTCOMES, STAGES, Attempt, Guards, ScoreBreakdown, Trial, gap_noted, result_attempt
 from lassi.core.registry import register
 
 # The weights file a recipe's `score: df-v0` reads.
@@ -225,7 +227,8 @@ def gap_attempt(trial: Trial, position: int) -> bool:
 
     That is the last attempt of a trial that ended at sim-gap (ended_at_gap),
     or any attempt with the run-stage note coded sim-gap (lassi.core.record
-    gap_noted), which only loop.correct_on_sim_gap adds.
+    gap_noted), which loop.correct_on_sim_gap adds, and loop.spread_correction
+    to a spread chain's gap attempt (task P17.73).
     """
     last = position == len(trial.attempts) - 1
     return gap_noted(trial.attempts[position]) or (last and ended_at_gap(trial))
@@ -319,13 +322,16 @@ class DfV0Profile:
         single_turn is attempt 0's R and multi_turn is R_final minus the
         correction penalty, where R_final is guard_violation when any
         attempt's guard component is 1.0 (OQ-028, part 3) and otherwise the
-        last attempt's R. Each is None when the R it reads is None (a gap
+        R of result_attempt: the last attempt's, or the spread-kept attempt's
+        when an earlier pass stands (task P17.73). Each is None when the R it reads is None (a gap
         attempt's, gap_attempt), with that component's GAP_NOTES note.
         """
         if not scores:
             return Score(components={SINGLE_TURN: None, MULTI_TURN: None}, scalar=None)
         violated = any(score.components[GUARD] == 1.0 for score in scores)
-        last = self.weights.guard_violation if violated else scores[-1].scalar
+        result = result_attempt(trial)
+        position = next(i for i, attempt in enumerate(trial.attempts) if attempt is result)
+        last = self.weights.guard_violation if violated else scores[position].scalar
         multi = None if last is None else last - self.weights.correction_penalty * trial.final.corrections
         components = {SINGLE_TURN: scores[0].scalar, MULTI_TURN: multi}
         notes = {name: GAP_NOTES[name] for name, value in components.items() if value is None}

@@ -233,6 +233,14 @@ LOOP_OPT_INS: dict[str, str] = {
         " the correction, its reply's files at those paths added to the attempt's files, for any attempt a"
         " follow-up did not make, within loop.max_corrections; off corrects a missing file as any other error"
     ),
+    # Task P17.73: a pass on one core of the grid, its outputs spanning more tiles than the grid has cores.
+    "spread_correction": (
+        "ask one correction (recorded under the stage name spread) of an attempt that passed on one of the grid's"
+        " worker cores, by the executor's core-count note (count_cores), while its outputs span more tiles than the"
+        " grid has cores, with the template set's spread.txt; when the chain after it ends without a pass, the"
+        " earlier pass stands and the trial ends at spread-kept; within loop.max_corrections; off ends the loop at"
+        " any pass"
+    ),
 }
 # The one LOOP_OPT_INS key that is an int (task P17.25): from 1 to the resolved loop.max_corrections, both included,
 # or any int of at least 1 when the loop is uncapped. The schema checks the type and _check_loop the cap.
@@ -1615,8 +1623,9 @@ def _check_loop(path: Path, data: Mapping[str, Any]) -> None:
     Rule 4), so under faithful: true a bool key set true
     (correct_on_mismatch, correct_on_sim_gap, coord_gap_as_error,
     restart_on_repeat, run_error_findings, provided_kernel_jit_note,
-    clean_reference_gap_as_error, host_compute_as_error, and
-    missing_file_followup), or RESTART_AFTER set at all, is refused.
+    clean_reference_gap_as_error, host_compute_as_error,
+    missing_file_followup, and spread_correction), or RESTART_AFTER set
+    at all, is refused.
     Runs after the type check, so the loop section maps known names to
     their types. A bool set false, or a key absent, is never refused.
     RESTART_AFTER, an int of at least 1 by then, may not pass the resolved

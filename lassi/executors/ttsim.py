@@ -104,7 +104,9 @@ What the executor reads from a run (task P4.6's RunResult fields):
   note. A reference run is counted the same way. Under
   ttsim the device profiler fails (UnimplementedFunctionality), so the
   Watcher is the way to count; the count is a count of cores, never a time
-  (Agent Rule 2), and the stages never put it into a prompt.
+  (Agent Rule 2), and the stages never put it into a prompt, but under
+  loop.spread_correction (task P17.73), whose correction names the
+  grid's worker count when one core ran.
 
 Every message keeps printable ASCII only; any other character becomes "?".
 Nothing the model wrote is muted: the finding lines, the kernel paths, and

@@ -418,6 +418,7 @@ from lassi.core.record import (
     from_dict,
     json_text,
     make_trial_id,
+    result_attempt,
     standing_attempt,
 )
 from lassi.core.registry import DEFAULT_REGISTRY, Binding, Entry, Registry, RegistryError, device_path
@@ -444,6 +445,7 @@ from lassi.core.stages import (
     RUNS_CODE,
     SANDBOXED,
     SOURCE_MLIR_TEMPLATES,
+    SPREAD_CORRECTION,
     FinalExecutor,
     RunContext,
     pack_parts,
@@ -1898,8 +1900,9 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     _check_retrieval_prompts, the lookup section by _check_lookup,
     loop.restart_after by _check_restart, loop.correct_on_sim_gap by
     _check_sim_gap, the feedback keys that followed sweep22 by
-    _check_feedback_keys, and loop.host_compute_as_error's target
-    toolchains by _check_host_compute.
+    _check_feedback_keys, loop.host_compute_as_error's target
+    toolchains by _check_host_compute, and loop.spread_correction's
+    core count by _check_spread.
     """
     entries = [registry.get("Stage", name) for name in recipe.data["stages"]]
     _check_fixes(recipe, entries)
@@ -1941,6 +1944,7 @@ def _check_stages(recipe: Recipe, registry: Registry, settings: _Settings) -> No
     _check_coord_gap(recipe, settings)
     _check_feedback_keys(recipe, settings)
     _check_host_compute(recipe, registry, settings)
+    _check_spread(recipe, settings)
     _check_dialect_lookup(recipe, settings)
 
 
@@ -2007,6 +2011,7 @@ FEEDBACK_KEYS = {
     CLEAN_REFERENCE_GAP_AS_ERROR: "reference-gap correction",
     HOST_COMPUTE_AS_ERROR: "host-compute correction",
     MISSING_FILE_FOLLOWUP: "missing-file follow-up",
+    SPREAD_CORRECTION: "spread correction",
 }
 
 
@@ -2054,6 +2059,34 @@ def _check_feedback_keys(recipe: Recipe, settings: _Settings) -> None:
                 f"prompts, which hold no {holds}; use a template set or remove {key}"
             )
         _check_templates(recipe, settings, f"{key} is true", FEEDBACK_TEMPLATES[name])
+
+
+def _check_spread(recipe: Recipe, settings: _Settings) -> None:
+    """Refuse loop.spread_correction set true when the executor that runs a target language lacks count_cores true.
+
+    The executor section is read in either form: per language, the
+    target's entry; single, the one section.
+
+    The key reads the core-count note an executor adds to a clean run only
+    under its count_cores setting (task P17.70; lassi.executors.ttsim), the
+    one source of a core count, never the cards (Agent Rule 9), so without
+    it the key would never act (task P17.73). Its template is checked with
+    the other FEEDBACK_KEYS (_check_feedback_keys). A key that is false or
+    absent is never checked.
+    """
+    if recipe.data["loop"].get(SPREAD_CORRECTION) is not True:
+        return
+    key = f"loop.{SPREAD_CORRECTION}"
+    sections = recipe.data.get("executor", {})
+    per_language = bool(executor_languages(recipe.data))
+    for direction in settings.directions:
+        section = sections.get(direction.target) if per_language else sections
+        if not (isinstance(section, dict) and section.get("count_cores") is True):
+            raise RunError(
+                f"{recipe.path}: {key} is true, but executor.{direction.target} does not set count_cores true, the "
+                f"only source of the core count the key reads; set executor.{direction.target}.count_cores true or "
+                f"remove {key}"
+            )
 
 
 def _check_sim_gap(recipe: Recipe, settings: _Settings) -> None:
@@ -3383,9 +3416,13 @@ def _final(trial: Trial, wall_s: float) -> Final:
     ended at the correction cap, and its alignment stays None, unless
     run_loop judged the attempt whose output stands under
     loop.correct_on_mismatch, whose alignment then stands.
+    The stage is result_attempt's: the last attempt's, or, when an earlier
+    pass stands after a spread chain that did not pass (task P17.73), that
+    pass's.
     """
-    last = trial.attempts[-1].stage_reached if trial.attempts else None
     named = standing_attempt(trial)
+    result = result_attempt(trial)
+    last = None if result is None else result.stage_reached
     return Final(
         stage_reached=last,
         alignment=None if named is None else named.alignment.mean,
