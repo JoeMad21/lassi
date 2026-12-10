@@ -241,6 +241,13 @@ LOOP_OPT_INS: dict[str, str] = {
         " earlier pass stands and the trial ends at spread-kept; within loop.max_corrections; off ends the loop at"
         " any pass"
     ),
+    # Task P17.81: tt-metal's own error message first in a failed run's correction.
+    "fatal_lines_first": (
+        "put tt-metal's own error message from a failed run's stderr (the lines from a what(), TT_FATAL, or"
+        " TT_THROW line to its backtrace) under the template set's fatal_head.txt after the sentence on how the run"
+        " ended, before the findings and the whole stderr, in run_loop's correction and a final test's failure"
+        " text; off leaves that text as before"
+    ),
 }
 # The one LOOP_OPT_INS key that is an int (task P17.25): from 1 to the resolved loop.max_corrections, both included,
 # or any int of at least 1 when the loop is uncapped. The schema checks the type and _check_loop the cap.
@@ -1624,8 +1631,8 @@ def _check_loop(path: Path, data: Mapping[str, Any]) -> None:
     (correct_on_mismatch, correct_on_sim_gap, coord_gap_as_error,
     restart_on_repeat, run_error_findings, provided_kernel_jit_note,
     clean_reference_gap_as_error, host_compute_as_error,
-    missing_file_followup, and spread_correction), or RESTART_AFTER set
-    at all, is refused.
+    missing_file_followup, spread_correction, and fatal_lines_first), or
+    RESTART_AFTER set at all, is refused.
     Runs after the type check, so the loop section maps known names to
     their types. A bool set false, or a key absent, is never refused.
     RESTART_AFTER, an int of at least 1 by then, may not pass the resolved

@@ -1,0 +1,1 @@
+tt-metal's own error message, as the program's run reported it:

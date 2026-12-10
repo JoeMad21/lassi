@@ -354,6 +354,15 @@ The runner checks either kind before any model is asked.
   end reason and keeps no earlier pass; without loop.correct_on_mismatch no
   pass is judged, so the key never acts.
 
+  tt-metal's message first (task P17.81). The bool opt-in
+  loop.fatal_lines_first, off when absent and refused as the keys above
+  are: a failed run's correction and a final test's failure text
+  (run_error_text with `fatal`) put, after the sentence on how the run
+  ended and before any findings and the whole stderr, the set's
+  fatal_head.txt (fatal_head) and tt-metal's own error message from the
+  stderr (fatal_lines: from a what(), TT_FATAL, or TT_THROW line to its
+  backtrace, capped); a stderr with none reads as without the key.
+
   The final test (the recipe's final_executor section; task P17.55, the
   owner's answer to OQ-099: "SIlicon [sic] is there as a final test gate"). An
   opt-in the loader refuses under faithful: true and without
@@ -862,6 +871,15 @@ SPREAD_FIELDS = ("cores", "tiles")
 SPREAD = "spread"
 TILE_ELEMENTS = 1024
 _CORES_USED = re.compile(r"cores used: (\d+) of (\d+) worker cores")
+# FATAL_LINES_FIRST (task P17.81) puts tt-metal's own error message (fatal_lines: a block from a what(), TT_FATAL, or
+# TT_THROW line to its backtrace, at most FATAL_BLOCK_LINES lines a block and FATAL_BYTES bytes in all) under
+# FATAL_HEAD_PROMPT (no field) before the stderr of a failed run's correction and of a final test's failure text.
+FATAL_LINES_FIRST = "fatal_lines_first"
+FATAL_HEAD_PROMPT = "fatal_head"
+FATAL_BLOCK_LINES = 20
+FATAL_BYTES = 4000
+_FATAL_OPEN = re.compile(r"what\(\):|\bTT_FATAL\b|\bTT_THROW\b")
+_PRINTABLE = re.compile(r"[^\x20-\x7e]")
 # Each feedback key with the templates (name -> fields) its words need in the recipe's template set.
 FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     RUN_ERROR_FINDINGS: {FINDINGS_HEAD_PROMPT: ()},
@@ -870,6 +888,7 @@ FEEDBACK_TEMPLATES: dict[str, dict[str, tuple[str, ...]]] = {
     HOST_COMPUTE_AS_ERROR: {HOST_COMPUTE_PROMPT: ()},
     MISSING_FILE_FOLLOWUP: {MISSING_FILE_PROMPT: MISSING_FILE_FIELDS},
     SPREAD_CORRECTION: {SPREAD_PROMPT: SPREAD_FIELDS},
+    FATAL_LINES_FIRST: {FATAL_HEAD_PROMPT: ()},
 }
 # The stage name of a restart's Request and progress events (loop.restart_after, task P17.25): its own, never the
 # name of the loop that asked for it.
@@ -3701,7 +3720,9 @@ class RunLoopStage:
         self.on_reference = loop_flag(context, CLEAN_REFERENCE_GAP_AS_ERROR)
         self.on_host = loop_flag(context, HOST_COMPUTE_AS_ERROR)
         self.on_spread = loop_flag(context, SPREAD_CORRECTION)
+        self.on_fatal = loop_flag(context, FATAL_LINES_FIRST)
         refuse_with_fragments(context, SPREAD_CORRECTION, "spread correction")
+        refuse_with_fragments(context, FATAL_LINES_FIRST, "tt-metal error head")
         refuse_with_fragments(context, RUN_ERROR_FINDINGS, "list of the simulator's findings")
         refuse_with_fragments(context, CLEAN_REFERENCE_GAP_AS_ERROR, "reference-gap correction")
         refuse_with_fragments(context, HOST_COMPUTE_AS_ERROR, "host-compute correction")
@@ -3850,7 +3871,9 @@ class RunLoopStage:
         loop.coord_gap_as_error, addressing_text's, or, for a gap read as an
         error under loop.clean_reference_gap_as_error, reference_gap_text's;
         under loop.run_error_findings run_error_text lists the run's
-        simulator findings after findings_head. Otherwise `outputs` is the
+        simulator findings after findings_head, and under
+        loop.fatal_lines_first it puts tt-metal's own message under
+        fatal_head before them. Otherwise `outputs` is the
         oracle mismatch's mismatch_text, sent with MISMATCH_PROMPT.
         """
         context = self.context
@@ -3872,7 +3895,8 @@ class RunLoopStage:
         else:
             simulator = declares(context.executor, SIMULATOR)
             head = findings_head(context.prompts) if self.on_findings else None
-            errors = run_error_text(run, limits, context.fragments, simulator=simulator, findings=head)
+            fatal = fatal_head(context.prompts) if self.on_fatal else None
+            errors = run_error_text(run, limits, context.fragments, simulator=simulator, findings=head, fatal=fatal)
         return _corrected(context, trial, self.name, expected, errors, run_error=True)
 
     def _spread_due(self, trial: Trial) -> bool:
@@ -4091,7 +4115,9 @@ class RunLoopStage:
             simulator = declares(final.executor, SIMULATOR)
             why = _run_status(run, limits, simulator=simulator)
             diagnostics.append(Diagnostic(stage="run", severity="error", code=RUN_ERROR, message=why))
-            failure = _FinalFailure(f"{lead}{run_error_text(run, limits, {}, simulator=simulator)}", False, why)
+            fatal = fatal_head(self.context.prompts) if self.on_fatal else None
+            text = run_error_text(run, limits, {}, simulator=simulator, fatal=fatal)
+            failure = _FinalFailure(f"{lead}{text}", False, why)
         else:
             oracle = agreement_bound(cast(OutputFileOracle, self.files_oracle), trial)
             blobs = BlobStore(context.store.root)
@@ -4145,6 +4171,11 @@ class RunLoopStage:
                 " and each clean run whose host-compute guard reads that it computes on the host CPU, read as a "
                 f"failed run with {context.prompts}/{HOST_COMPUTE_PROMPT}.txt and given no final test "
                 f"(loop.{HOST_COMPUTE_AS_ERROR})"
+            )
+        if self.on_fatal:
+            mismatch += (
+                f", putting tt-metal's own error message from a failed run's stderr first under "
+                f"{context.prompts}/{FATAL_HEAD_PROMPT}.txt (loop.{FATAL_LINES_FIRST})"
             )
         if self.on_spread:
             mismatch += (
@@ -4366,6 +4397,56 @@ def findings_head(prompts: str) -> str:
     return render(prompts, FINDINGS_HEAD_PROMPT, {}).rstrip("\n")
 
 
+def fatal_head(prompts: str) -> str:
+    """Return the line loop.fatal_lines_first puts before tt-metal's message (task P17.81): `prompts`' own.
+
+    It is FATAL_HEAD_PROMPT rendered (it has no field), without its trailing
+    line feeds.
+    """
+    return render(prompts, FATAL_HEAD_PROMPT, {}).rstrip("\n")
+
+
+def fatal_lines(stderr: str) -> list[str]:
+    """Return tt-metal's own error message lines in a run's `stderr` (task P17.81; loop.fatal_lines_first).
+
+    A block opens at a line holding what(): or the word TT_FATAL or
+    TT_THROW (_FATAL_OPEN) and takes that line and the lines after it up
+    to, not including, a line that reads backtrace: or a frame line (one
+    starting with "--- "), at most FATAL_BLOCK_LINES lines, info: label
+    lines and blank lines left out. Each line is stripped and kept in
+    printable ASCII (any other character becomes "?"), each once in
+    first-seen order, at most FATAL_BYTES bytes in all, counting a line
+    feed after each line: a line that would pass that is left out with all
+    after it. A stderr with no opening line gives none.
+    """
+    kept: list[str] = []
+    seen: set[str] = set()
+    used = 0
+    lines = stderr.splitlines()
+    index = 0
+    while index < len(lines):
+        if not _FATAL_OPEN.search(lines[index]):
+            index += 1
+            continue
+        taken = 0
+        while index < len(lines) and taken < FATAL_BLOCK_LINES:
+            line = _PRINTABLE.sub("?", lines[index].strip())
+            if taken and (line == "backtrace:" or line.startswith("--- ")):
+                break
+            index += 1
+            if not line or line == "info:":
+                continue
+            taken += 1
+            if line in seen:
+                continue
+            if used + len(line) + 1 > FATAL_BYTES:
+                return kept
+            seen.add(line)
+            kept.append(line)
+            used += len(line) + 1
+    return kept
+
+
 def run_error_text(
     run: RunResult,
     limits: Limits,
@@ -4373,6 +4454,7 @@ def run_error_text(
     *,
     simulator: bool = False,
     findings: str | None = None,
+    fatal: str | None = None,
 ) -> str:
     """Return the error text of the execute-error prompt for the failed run `run`.
 
@@ -4395,16 +4477,23 @@ def run_error_text(
     on a simulator, a run whose simulator_findings are not empty gets, after
     that sentence and a line feed, that head and those lines, one per line,
     then, after a line feed, the stderr as sim_gap_text gives it; a run with
-    none reads as without `findings`. Either way the stderr is whole (the
-    executor caps it) and read as text mode reads it, as upstream reads the
-    program's output.
+    none reads as without `findings`. With `fatal`, the head line of
+    loop.fatal_lines_first (fatal_head; task P17.81), a run whose stderr
+    holds tt-metal's own message (fatal_lines) gets, after that sentence and
+    a line feed and before any findings, that head and those lines, one per
+    line; a run with none reads as without `fatal`. Either way the stderr
+    is whole (the executor caps it) and read as text mode reads it, as
+    upstream reads the program's output.
     """
     stderr = fragment_text.as_text_mode(run.stderr)
     if not fragments:
         status = _run_status(run, limits, simulator=simulator)
         listed = simulator_findings(run) if findings is not None and simulator else []
-        if findings is not None and listed:
-            parts = [status, "\n".join([findings, *listed])]
+        message = fatal_lines(stderr) if fatal is not None else []
+        if (findings is not None and listed) or message:
+            parts = [status]
+            parts += ["\n".join([cast(str, fatal), *message])] if message else []
+            parts += ["\n".join([cast(str, findings), *listed])] if listed else []
             parts += [f"its standard error follows:\n{stderr}"] if stderr else []
             return "\n".join(parts)
         return f"{status}; its standard error follows:\n{stderr}" if stderr else status

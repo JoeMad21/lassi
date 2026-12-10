@@ -432,6 +432,7 @@ from lassi.core.stages import (
     CORRECT_ON_SIM_GAP,
     DIALECT_TEMPLATES,
     EXAMPLE_TEMPLATES,
+    FATAL_LINES_FIRST,
     FEEDBACK_TEMPLATES,
     GENERATE_FIELDS,
     HOST_COMPUTE_AS_ERROR,
@@ -2002,9 +2003,10 @@ def _check_coord_gap(recipe: Recipe, settings: _Settings) -> None:
         )
 
 
-# The bool loop opt-ins that followed sweep22's failures (task P17.78), sweep23's host-only pass (task P17.79), and
-# the missing-file attempts of both (task P17.80) (lassi.core.stages), each with the feedback it adds, in this
-# project's words, which upstream's prompts hold no counterpart of.
+# The bool loop opt-ins that followed sweep22's failures (task P17.78), sweep23's host-only pass (task P17.79), the
+# missing-file attempts of both (task P17.80), a pass on one core (task P17.73), and tt-metal's own message
+# (task P17.81) (lassi.core.stages), each with the feedback it adds, in this project's words, which upstream's
+# prompts hold no counterpart of.
 FEEDBACK_KEYS = {
     RUN_ERROR_FINDINGS: "list of the simulator's findings",
     PROVIDED_KERNEL_JIT_NOTE: "provided-kernel note",
@@ -2012,6 +2014,7 @@ FEEDBACK_KEYS = {
     HOST_COMPUTE_AS_ERROR: "host-compute correction",
     MISSING_FILE_FOLLOWUP: "missing-file follow-up",
     SPREAD_CORRECTION: "spread correction",
+    FATAL_LINES_FIRST: "tt-metal error head",
 }
 
 
