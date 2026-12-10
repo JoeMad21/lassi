@@ -1,0 +1,14 @@
+# sweep27 (task P17.74), rung p2sk1all-kh for llama33-70b: sweep26's p2sk1fb-kh recipe (sweep24's feedback
+# opt-ins on sweep23's p2sk1 rung, on its suite's five development items, ttsim alone), which this extends and whose
+# comments hold but its window, with every other convergence opt-in built since on as well: the declaration lookup
+# for compile corrections (task P17.26, as sweep25: the ttkh pack tt-metalium-5280a9cf-kh), the missing-file follow-up
+# (P17.80), tt-metal's own error message first (P17.81), and the spread correction (P17.73), whose core count needs
+# the ttsim executor's count_cores (P17.70). loop.host_compute_as_error (P17.79) stays off until the owner answers
+# OQ-140. No window is set for sweep27, and an agent starts it only in an owner window that the owner approves for
+# it. Every attempt runs on ttsim, a simulator; nothing runs on a card. Exploratory; development items only.
+extends: ../../sweep26/llama33-70b/p2sk1fb-kh.yaml
+context: [tt-metalium-5280a9cf-kh]  # run-suite.sh builds it with tools/build_tt_context.py
+lookup: {max_chars: 16000, prompts: [correct], nearest: 3}
+loop: {missing_file_followup: true, fatal_lines_first: true, spread_correction: true}
+executor:
+  ttkh: {count_cores: true}  # the core count the spread correction reads (P17.70)

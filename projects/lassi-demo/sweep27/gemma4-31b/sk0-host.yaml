@@ -1,0 +1,6 @@
+# sweep27 (task P17.74), rung sk0-host for gemma4-31b:
+# sweep26's recipe of the same rung, which this extends and whose comments hold but its window: no window is
+# set for sweep27, and an agent starts it only in an owner window that the owner approves for it (Agent Rule 17;
+# OQ-127 for any card run). Every attempt runs on ttsim, a simulator; nothing runs on a card. Exploratory;
+# development items only.
+extends: ../../sweep26/gemma4-31b/sk0-host.yaml

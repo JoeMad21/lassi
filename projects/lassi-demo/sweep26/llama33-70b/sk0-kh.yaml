@@ -1,4 +1,5 @@
-# sweep26 (task P17.74), rung sk0-kh for llama33-70b: sweep25's recipe with no final test, for the owner's window of
+# sweep26 (task P17.74), rung sk0-kh for llama33-70b:
+# sweep25's recipe with no final test, for the owner's window of
 # 2026-12-07 21:00 to 2026-12-08 00:00 EST (OQ-142): the Wormhole cards are no longer in alpha01 (lspci lists no
 # Tenstorrent device on 2026-12-07; host up since 2026-12-03), so the card test sweep25 inherits cannot run,
 # and a recipe cannot unset an inherited key. This file extends sweep22's recipe of the same rung and sets each
