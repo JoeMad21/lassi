@@ -1,0 +1,35 @@
+2026-12-13T23:56:20-0800 run-suite 20261213-235620-sweep27-49ef: deadline 2026-12-14 01:00:00 -0800, 3820 s left
+2026-12-13T23:56:20-0800 models gemma4-31b; sweeps projects/lassi-demo/sweep27; only (every recipe); table plans/runs/suite/models-sweep23.tsv; output /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261213-235620-sweep27-49ef
+2026-12-13T23:56:20-0800 commit 9f0f33a34bc0a9f24bf513dd18e30d93483db06c, 0 changed paths
+2026-12-13T23:56:20-0800 scratch disk: 763 GB free; scratch root 22G
+recipes.py: 14 recipes listed, 14 selected, into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261213-235620-sweep27-49ef/recipes.tsv
+2026-12-13T23:56:25-0800 763 GB free: downloading furiosa-ai/gemma-4-31B-it-FP8-block@v2026.4 for at most 3815 s
+2026-12-13T23:56:25-0800 gemma4-31b download ended rc=0
+2026-12-13T23:56:25-0800 context:tt-metalium-5280a9cf-full built; its manifest equals the tracked one
+2026-12-13T23:56:27-0800 context:tt-metalium-5280a9cf-kh built; its manifest equals the tracked one
+2026-12-13T23:56:27-0800 1 run.sh call(s): gemma4-31b
+2026-12-13T23:56:27-0800 call 1 of 1: gemma4-31b over projects/lassi-demo/sweep27, 14 recipe(s), until 01:00:00
+2026-12-14T00:50:04-0800 call 1 ended rc=0, pass 20261213-2356; its log: /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261213-235620-sweep27-49ef/sweep-1-gemma4-31b.log
+2026-12-13T23:56:27-0800 START gemma4-31b: furiosa-ai/gemma-4-31B-it-FP8-block@v2026.4 on npu:0,npu:1,npu:2,npu:3 (parser -)
+2026-12-13T23:57:03-0800 READY gemma4-31b: running 14 recipes side by side for at most 3178 s
+2026-12-14T00:50:01-0800 gemma4-31b run 1794720 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794721 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794722 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794723 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794724 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794726 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794727 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794729 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794730 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794733 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794734 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794736 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794740 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794741 ended rc=124
+2026-12-14T00:50:04-0800 sweep ended
+2026-12-14T00:50:08-0800 tabulate rc=0: 1202 trials from 63 pass-model pairs into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261213-235620-sweep27-49ef/tables
+13 trials into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261213-235620-sweep27-49ef/features-20261213-2356.tsv
+2026-12-14T00:50:09-0800 count_features 20261213-2356 rc=0
+2026-12-14T00:50:14-0800 classify rc=0
+2026-12-14T00:50:14-0800 scratch disk at the end: 761 GB free; scratch root 23G
+2026-12-14T00:50:18-0800 run-suite ended

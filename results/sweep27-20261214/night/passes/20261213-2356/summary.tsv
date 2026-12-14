@@ -1,0 +1,14 @@
+slug	trial	stage	alignment	corrections	end	attempts
+gemma4-31b--bare-host	cpp-tt/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--bare-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk1all-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1all-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1fb-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1-host	cpp-tt/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+gemma4-31b--p2sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9

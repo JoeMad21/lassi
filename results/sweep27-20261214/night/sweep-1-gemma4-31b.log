@@ -1,0 +1,48 @@
+2026-12-13T23:56:27-0800 sweep 20261213-2356: deadline 01:00:00, 3813 s left, output /mnt/nvme10/shrec-shared/lassi/lassi-runs/rngd-sweep/20261213-2356
+2026-12-13T23:56:27-0800 START gemma4-31b: furiosa-ai/gemma-4-31B-it-FP8-block@v2026.4 on npu:0,npu:1,npu:2,npu:3 (parser -)
+2026-12-13T23:57:03-0800 READY gemma4-31b: running 14 recipes side by side for at most 3178 s
+2026-12-14T00:50:01-0800 gemma4-31b run 1794720 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794721 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794722 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794723 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794724 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794726 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794727 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794729 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794730 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794733 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794734 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794736 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794740 ended rc=124
+2026-12-14T00:50:01-0800 gemma4-31b run 1794741 ended rc=124
+gemma4-31b--bare-host	cpp-tt/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--bare-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk1all-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1all-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1fb-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1-host	cpp-tt/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+gemma4-31b--p2sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+2026-12-14T00:50:04-0800 server 1759470 exited
+2026-12-14T00:50:04-0800 DONE gemma4-31b; free cards now 8; 596 s left
+2026-12-14T00:50:04-0800 summary:
+slug	trial	stage	alignment	corrections	end	attempts
+gemma4-31b--bare-host	cpp-tt/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--bare-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gemma4-31b--p2sk1all-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1all-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1fb-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--p2sk1-host	cpp-tt/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+gemma4-31b--p2sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk0-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gemma4-31b--sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+2026-12-14T00:50:04-0800 sweep ended
