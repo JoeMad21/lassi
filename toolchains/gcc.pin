@@ -13,4 +13,8 @@ FLAGS="-O3 -fopenmp"
 # The banner text after the program name: /usr/bin/g++-12 --version printed
 # "g++-12 (Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0" in rx 20260925-192127-exec-fcd6 (a link to
 # x86_64-linux-gnu-g++-12); GCC prints the invoked name first, so the program name is left out.
-EXPECT_VERSION="(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0"
+# The host upgraded the package to 12.3.0-1ubuntu1~22.04.4 on 2026-12-12 06:07 host time (dpkg.log read in
+# rx 20261213-234544-exec-9c86; the same upstream 12.3.0), and /usr/bin/g++-12 --version printed
+# "g++-12 (Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0" in rx 20261213-234534-exec-32bd; the owner chose on
+# 2026-12-14 to move the pin to it (OQ-144; bible Decision Log).
+EXPECT_VERSION="(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0"

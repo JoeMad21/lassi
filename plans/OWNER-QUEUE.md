@@ -1769,3 +1769,13 @@ Question: The owner, in the working session of 2026-12-14 about 02:39 EST: "Are 
 Options (as the owner was shown them, in questions in the working session): the end, "06:00", "08:00", or "10:30"; the batch, "Approve, start now (Recommended)", "Checks only", or "Don't run".
 Recommendation: "Approve, start now", as the question marked it.
 Answer: The owner, the same session about 02:40 EST: the window ends at 4:30am (typed in place of the offered times), and "Approve, start now". Recorded as: an agent runs steps (1) to (3) and the pulls in the window of 2026-12-14 02:40 to 04:30 EST; sweep27 started as rx job 20261213-234136-sweep27-fdf1 at 02:41 EST with its deadline at 04:00 EST and its hard stop at 04:15 EST. No card run is part of it.
+
+## OQ-144 The gcc Pin After The Host's Package Upgrade Of 2026-12-12
+State: ANSWERED
+Kind: decision
+Blocks: P17.74 (sweep27 in the window of OQ-143)
+Evidence: rx job 20261213-234136-sweep27-fdf1 (every recipe refused at start: "toolchain 'gcc-native': /usr/bin/g++-12 --version exited 0 and must print the EXPECT_VERSION of toolchains/gcc.pin"); rx 20261213-234534-exec-32bd (g++-12 prints "(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0"; dpkg lists g++-12 and gcc-12 12.3.0-1ubuntu1~22.04.4); rx 20261213-234544-exec-9c86 (dpkg.log: gcc-12, g++-12, libstdc++6, and gcc-11 upgraded at 2026-12-12 06:07 host time; clang-20 prints the banner toolchains/tt-metal.pin names, unchanged)
+Question: The host's g++-12 moved from Ubuntu revision 12.3.0-1ubuntu1~22.04.3 to ~22.04.4, the same upstream 12.3.0, and the pin check refused every recipe of sweep27, as Agent Rule 10 intends. Changing a pin is the owner's decision. Move toolchains/gcc.pin to the new revision and relaunch?
+Options (as the owner was shown them, in a question in the working session): "Update pin, gemma only (Recommended)": the pin moves with a Decision Log row and sweep27 relaunches with gemma-4-31B only, new runs stopping at 04:00 EST; "Update pin, both models"; "Don't change the pin".
+Recommendation: "Update pin, gemma only", as the question marked it.
+Answer: The owner, in the working session of 2026-12-14 about 02:48 EST: "Update pin, gemma only". Recorded as: EXPECT_VERSION is "(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0" (VERSION, EXECUTABLE, and FLAGS unchanged); tests/toolchains/test_gcc_diagnostics.py ties its recorded captures to the banner they ran under; the bible's Toolchain Pins and Decision Log record it; sweep27 relaunches for gemma4-31b alone in the window of OQ-143.

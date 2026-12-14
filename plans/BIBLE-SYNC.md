@@ -357,3 +357,21 @@ Mirror edits of 2026-12-10 after the P17.73 entry above; apply after it and the 
   Old: , two on 2026-12-03, and one on 2026-12-07; add new entries
   New: , two on 2026-12-03, one on 2026-12-07, and one on 2026-12-10; add new entries
 - Decision Log, a new first data row: | 2026-12-10 | The loop opt-in fatal_lines_first (task P17.81; Project Recipes, Notes, the Loop opt-ins bullet; Result Record, Simulator runs; Design Principles 3 and 4), a bool, off when absent, so no committed recipe's hash changes: under it a failed run's correction and a final test's failure text put tt-metal's own error message (from a what(), TT_FATAL, or TT_THROW line to its backtrace, capped) under the template set's fatal_head.txt before the findings and the whole stderr. Refused set true under faithful: true, and by the runner with a fragment set or a template set without fatal_head.txt. | A host program that misuses the tt-metal API at run time stops in tt-metal's own check, whose message the correction carried only inside the whole stderr, among the simulator's log lines and a long backtrace; the head names no item, so it carries to any TT program. |
+
+## 2026-12-14: the gcc pin moves to 12.3.0-1ubuntu1~22.04.4 (OQ-144)
+
+Mirror edits of 2026-12-14 after the P17.81 entry above; apply after it and the entries before it, each Old -> New as it stands in docs/BIBLE.md, then clear this entry.
+
+- Toolchain Pins, the host compiler bullet, EXPECT_VERSION:
+  Old: and EXPECT_VERSION `(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0` (the banner /usr/bin/g++-12 --version printed on alpha01 in rx 20260925-192127-exec-fcd6, after the program name, which GCC prints as invoked),
+  New: and EXPECT_VERSION `(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0` (the banner /usr/bin/g++-12 --version printed on alpha01 in rx 20261213-234534-exec-32bd, after the program name, which GCC prints as invoked; it was `(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0`, printed in rx 20260925-192127-exec-fcd6, until the host's package moved on 2026-12-12 and the owner moved the pin on 2026-12-14, OQ-144),
+- Toolchain Pins, the host compiler bullet, the local distro:
+  Old: the pin stays: Ubuntu 22.04's jammy-updates still serves g++-12 12.3.0-1ubuntu1~22.04.3, the build EXPECT_VERSION names,
+  New: the pin stayed then: Ubuntu 22.04's jammy-updates served g++-12 12.3.0-1ubuntu1~22.04.3, the build EXPECT_VERSION named until 2026-12-14 (OQ-144; a local install now needs the revision the pin names),
+- Decision Log, the count sentence:
+  Old: Two hundred and seventeen decisions
+  New: Two hundred and eighteen decisions
+- Decision Log, the count sentence:
+  Old: , one on 2026-12-07, and one on 2026-12-10; add new entries
+  New: , one on 2026-12-07, one on 2026-12-10, and one on 2026-12-14; add new entries
+- Decision Log, a new first data row: | 2026-12-14 | toolchains/gcc.pin's EXPECT_VERSION moves from `(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0` to `(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0` (Toolchain Pins; Agent Rule 10; OQ-144): alpha01's package manager upgraded g++-12 and gcc-12 to 12.3.0-1ubuntu1~22.04.4 on 2026-12-12 06:07 host time (dpkg.log, rx 20261213-234544-exec-9c86), the same upstream 12.3.0, and /usr/bin/g++-12 --version printed the new banner (rx 20261213-234534-exec-32bd); VERSION 12.3.0, EXECUTABLE, and FLAGS are unchanged. | The pin check refused every recipe of the window of 2026-12-14 (rx job 20261213-234136-sweep27-fdf1), as it must; the owner chose to move the pin. Results before and after it name the revision their provenance recorded, so a comparison across the move spans two Ubuntu revisions of gcc 12.3.0 for the C++ references. |

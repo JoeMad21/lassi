@@ -87,6 +87,8 @@ README = GCC_FIXTURES / "README.md"
 
 NAME = "gcc-native"
 PIN_NAME = "gcc"
+# The pin's banner when the captures ran (rx 20260925-192127-exec-fcd6 era), before the move of 2026-12-14.
+CAPTURE_BANNER = "(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0"
 CASES = (
     "gcc_syntax_error",
     "gcc_undeclared_identifier",
@@ -468,7 +470,10 @@ def test_the_capture_ran_from_a_clean_commit_on_the_build_host_with_the_pinned_g
     assert record["pins"] == {PIN_NAME: pin["VERSION"]}
     assert record["executable"] == pin["EXECUTABLE"]
     assert record["version_exit_status"] == 0
-    assert pin["EXPECT_VERSION"] in "\n".join(record["version"])
+    # The capture ran under the pin's banner before the host's package moved to ~22.04.4 and the pin with it
+    # (2026-12-14, OQ-144); the upstream version, which the diagnostics' wording follows, is the same 12.3.0.
+    assert CAPTURE_BANNER in "\n".join(record["version"])
+    assert f") {pin['VERSION']}" in CAPTURE_BANNER and f") {pin['VERSION']}" in pin["EXPECT_VERSION"]
     assert record["locale"] == {"LANG": "C", "LC_ALL": "C"}
 
 
