@@ -1,0 +1,2 @@
+1220 trials from 64 pass-model pairs into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/tables
+330 attempt(s) built but not verifiable on ttsim (simulator gaps; the label assumes the simulator is ttsim, as every RNGD sweep run is), listed for a hardware check; nothing was run

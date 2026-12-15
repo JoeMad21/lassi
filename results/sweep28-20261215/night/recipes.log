@@ -1,0 +1,6 @@
+Using CPython 3.10.12 interpreter at: /usr/bin/python3.10
+Creating virtual environment at: .venv
+   Building lassi @ file:///mnt/nvme10/shrec-shared/lassi/lassi-wt/sweep28
+      Built lassi @ file:///mnt/nvme10/shrec-shared/lassi/lassi-wt/sweep28
+Installed 19 packages in 21ms
+recipes.py: 6 recipes listed, 6 selected, into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/recipes.tsv

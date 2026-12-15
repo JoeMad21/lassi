@@ -1,0 +1,89 @@
+# Resolved recipe p2sk1all-host (chain: base -> tt-par-30b-base -> p2sk1-host -> p2sk1fb-host -> p2sk1all-host -> p2sk1all-host)
+# recipe_hash: 8606182d05bdafd2956959dd631266b9251527976a4a104cf3780c7fb6bf467b is the sha256 of the YAML below these comment lines
+bench:
+  items:
+  - vecadd_multi_core
+  - matmul_multicore_reuse
+  - pad_multi_core
+  split: dev
+  suite: tt-par-v0
+context:
+- tt-metalium-5280a9cf-full
+directions:
+- source: cpp
+  target: tt
+executor:
+  cpp:
+    kind: native
+  tt:
+    arch: wormhole_b0
+    count_cores: true
+    dispatch: slow
+    kind: ttsim
+extract:
+  unfenced_file_lines: true
+faithful: false
+fixes:
+  baseline_both: true
+  execution_gate: true
+  fence_tag: true
+  parsed_diagnostics: true
+  prompt_newlines: true
+  prompt_spaces: true
+llm:
+  sampling:
+    max_tokens: 32768
+    reasoning_effort: medium
+    temperature: 0.2
+    top_p: 0.9
+lookup:
+  max_chars: 16000
+  nearest: 3
+  prompts:
+  - correct
+loop:
+  clean_reference_gap_as_error: true
+  correct_on_mismatch: true
+  correct_on_sim_gap: true
+  fatal_lines_first: true
+  max_corrections: 8
+  missing_file_followup: true
+  provided_kernel_jit_note: true
+  run_error_findings: true
+  spread_correction: true
+model:
+  backend: openai_compat
+  id: furiosa-ai/gpt-oss-120b
+  timeout_s: 3600
+oracle:
+  kind: binary_io
+  metric: from_item
+  shape: elements
+  threshold: from_item
+project: p2sk1all-host
+prompts: tt-host-v2
+report:
+  parquet: true
+  trial_md: true
+runs_root: /mnt/nvme10/joseph_ufl/lassi-runs
+sandbox:
+  mem_gb: 32
+  network: false
+  wall_s: baseline_x10
+skeleton:
+  name: tt-host-skeleton-v1
+  prompts:
+  - generate
+  - correct
+  sha256: af555e777cc469464f390b4a1bc7020eb781d183ed8cbe78ab1a9ca9d1db56ae
+stages:
+- baseline
+- generate
+- compile_loop
+- run_loop
+- oracle
+toolchain:
+  cpp: gcc-native
+  tt: ttmetal-host
+trials:
+  n: 1

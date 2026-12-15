@@ -1,0 +1,29 @@
+2026-12-15T00:00:35-0800 run-suite 20261215-000034-sweep28-3ab2: deadline 2026-12-15 05:30:00 -0800, 19765 s left
+2026-12-15T00:00:35-0800 models gpt-oss-120b; sweeps projects/lassi-demo/sweep28; only (every recipe); table plans/runs/suite/models.tsv; output /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2
+2026-12-15T00:00:35-0800 commit 8edcb965b98f707ae2b071290586cd1d30470869, 0 changed paths
+2026-12-15T00:00:35-0800 scratch disk: 744 GB free; scratch root 23G
+recipes.py: 6 recipes listed, 6 selected, into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/recipes.tsv
+2026-12-15T00:00:41-0800 744 GB free: downloading furiosa-ai/gpt-oss-120b@v2026.4 for at most 7200 s
+2026-12-15T00:00:41-0800 context:tt-metalium-5280a9cf-full built; its manifest equals the tracked one
+2026-12-15T00:00:43-0800 context:tt-metalium-5280a9cf-kh built; its manifest equals the tracked one
+2026-12-15T00:00:43-0800 examples:tt-examples-v0 built; its manifest equals the tracked one
+2026-12-15T00:00:44-0800 examples:tt-kh-examples-v0 built; its manifest equals the tracked one
+2026-12-15T00:00:44-0800 1 run.sh call(s): gpt-oss-120b
+2026-12-15T00:28:11-0800 gpt-oss-120b download ended rc=0
+2026-12-15T00:28:14-0800 call 1 of 1: gpt-oss-120b over projects/lassi-demo/sweep28, 6 recipe(s), until 05:30:00
+2026-12-15T01:45:41-0800 call 1 ended rc=0, pass 20261215-0028; its log: /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/sweep-1-gpt-oss-120b.log
+2026-12-15T00:28:14-0800 START gpt-oss-120b: furiosa-ai/gpt-oss-120b@v2026.4 on npu:0,npu:1,npu:2,npu:3 (parser -)
+2026-12-15T00:29:50-0800 READY gpt-oss-120b: running 6 recipes side by side for at most 14400 s
+2026-12-15T01:34:55-0800 gpt-oss-120b run 193217 ended rc=0
+2026-12-15T01:40:19-0800 gpt-oss-120b run 193218 ended rc=0
+2026-12-15T01:43:41-0800 gpt-oss-120b run 193219 ended rc=0
+2026-12-15T01:43:41-0800 gpt-oss-120b run 193220 ended rc=0
+2026-12-15T01:45:34-0800 gpt-oss-120b run 193221 ended rc=0
+2026-12-15T01:45:34-0800 gpt-oss-120b run 193222 ended rc=0
+2026-12-15T01:45:41-0800 sweep ended
+2026-12-15T01:45:45-0800 tabulate rc=0: 1220 trials from 64 pass-model pairs into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/tables
+18 trials into /mnt/nvme10/shrec-shared/lassi/lassi-runs/suite/20261215-000034-sweep28-3ab2/features-20261215-0028.tsv
+2026-12-15T01:45:45-0800 count_features 20261215-0028 rc=0
+2026-12-15T01:45:51-0800 classify rc=0
+2026-12-15T01:45:51-0800 scratch disk at the end: 543 GB free; scratch root 25G
+2026-12-15T01:45:55-0800 run-suite ended
