@@ -375,3 +375,33 @@ Mirror edits of 2026-12-14 after the P17.81 entry above; apply after it and the 
   Old: , one on 2026-12-07, and one on 2026-12-10; add new entries
   New: , one on 2026-12-07, one on 2026-12-10, and one on 2026-12-14; add new entries
 - Decision Log, a new first data row: | 2026-12-14 | toolchains/gcc.pin's EXPECT_VERSION moves from `(Ubuntu 12.3.0-1ubuntu1~22.04.3) 12.3.0` to `(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0` (Toolchain Pins; Agent Rule 10; OQ-144): alpha01's package manager upgraded g++-12 and gcc-12 to 12.3.0-1ubuntu1~22.04.4 on 2026-12-12 06:07 host time (dpkg.log, rx 20261213-234544-exec-9c86), the same upstream 12.3.0, and /usr/bin/g++-12 --version printed the new banner (rx 20261213-234534-exec-32bd); VERSION 12.3.0, EXECUTABLE, and FLAGS are unchanged. | The pin check refused every recipe of the window of 2026-12-14 (rx job 20261213-234136-sweep27-fdf1), as it must; the owner chose to move the pin. Results before and after it name the revision their provenance recorded, so a comparison across the move spans two Ubuntu revisions of gcc 12.3.0 for the C++ references. |
+
+## 2026-12-15: OQ-140 answered, option (a): host_compute_as_error may be set (P17.79)
+
+Mirror edits of 2026-12-15 after the OQ-144 entry above; apply after it and the entries before it, each Old -> New as it stands in docs/BIBLE.md, then clear this entry.
+
+- Design Principles:
+  Old: a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+  New: a departure from OQ-041 (a) and Design Principle 2 that the owner took on 2026-12-15 (OQ-140, option (a)); sweep29 is the first recipe directory to set it.
+- Component Interfaces:
+  Old: a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+  New: a departure from OQ-041 (a) and Design Principle 2 that the owner took on 2026-12-15 (OQ-140, option (a)); sweep29 is the first recipe directory to set it.
+- Harness Contract:
+  Old: a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN); no recipe sets it before that answer.
+  New: a departure from OQ-041 (a) and Design Principle 2 that the owner took on 2026-12-15 (OQ-140, option (a)); sweep29 is the first recipe directory to set it.
+- Project Recipes:
+  Old: Asking a correction on the guard's reading is a departure from OQ-041 (a) and Design Principle 2 awaiting the owner's answer to OQ-140 (OPEN): OQ-041 (a) asks for no correction on a host_compute violation, so that the model is never taught what the detector flags, and no recipe sets the key before the owner answers.
+  New: Asking a correction on the guard's reading is a departure from OQ-041 (a) and Design Principle 2, which the owner took on 2026-12-15 (OQ-140, option (a)) after gpt-oss-120b's host-only programs passed the oracle on ttsim in sweep28 (rx job 20261215-000034-sweep28-3ab2; its counts await the pull's provenance): OQ-041 (a) asks for no correction on a host_compute violation, so that the model is never taught what the detector flags, and the owner accepted that cost.
+- Project Recipes, the sentence after it:
+  Old: (Harness Contract, the CPU -> TT guard); OQ-140 asks about that too.
+  New: (Harness Contract, the CPU -> TT guard); task P17.82, the follow-up OQ-140's option (a) names, changes that.
+- Result Record:
+  Old: awaiting the owner's answer to OQ-140 (OPEN)
+  New: that the owner took on 2026-12-15 (OQ-140, option (a))
+- Decision Log, the count sentence:
+  Old: Two hundred and eighteen decisions
+  New: Two hundred and nineteen decisions
+- Decision Log, the count sentence:
+  Old: , one on 2026-12-10, and one on 2026-12-14; add new entries
+  New: , one on 2026-12-10, one on 2026-12-14, and one on 2026-12-15; add new entries
+- Decision Log, a new first data row: | 2026-12-15 | The loop opt-in host_compute_as_error (task P17.79; Project Recipes, Notes, the Loop opt-ins bullet; Component Interfaces; Result Record, Attempt.guards; Harness Contract, the CPU -> TT guard) may be set: the owner answered OQ-140 with option (a) in the working session of 2026-12-15, so under it a clean run whose outputs passed while the CPU -> TT guard reads host compute is no pass and gets the fixed-words correction of the template set's host_compute.txt, a departure from OQ-041 (a) and Design Principle 2. sweep29 (gpt-oss-120b on tt-par's development items, ttsim alone) is the first recipe directory to set it. Task P17.82, the follow-up option (a) names, makes the lassi profile and the sweep tables read the host-compute error as df-v0 reads the guard. | In sweep28 (rx job 20261215-000034-sweep28-3ab2, ttsim v1.3.4 on alpha01), gpt-oss-120b's first two trials to reach the oracle, matmul_multicore_reuse and pad_multi_core of rung p2sk1-kh, passed it on ttsim at their first attempt with host-only outputs while the guard read host compute (rx 20261215-014654-exec-97cd, a read-only read of the running job; its counts await sweep28's pull and its provenance) (one program's comment calls its device pipeline one that does nothing useful), and each trial ended as a pass, so the model was never steered to device kernels. The owner accepted the cost OQ-041 (a) named, a model shown what the detector flags; df-v0 already scores the guard, and sweep reports count host-compute results apart from passes. |

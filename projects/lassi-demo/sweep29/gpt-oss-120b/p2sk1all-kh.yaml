@@ -1,0 +1,9 @@
+# sweep29 (task P17.74), rung p2sk1all-kh for gpt-oss-120b, for the owner's window of 2026-12-15 03:00 to 09:00 EST:
+# sweep28's recipe of the same rung with loop.host_compute_as_error on (task P17.79), as the owner chose for OQ-140,
+# option (a), in that window's working session: a clean run whose outputs passed while the CPU -> TT guard reads host
+# compute is no pass and gets the fixed-words correction of the template set's host_compute.txt, since sweep28's
+# first two trials to reach the oracle passed it on ttsim with outputs computed on the host CPU. Every attempt
+# builds with the pinned toolchains and runs on ttsim, a simulator; nothing runs on a card. Exploratory; development
+# items only (Agent Rule 5).
+extends: ../../sweep28/gpt-oss-120b/p2sk1all-kh.yaml
+loop: {host_compute_as_error: true}

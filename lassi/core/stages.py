@@ -100,7 +100,7 @@ The runner checks either kind before any model is asked.
   warnings or notes after the build's diagnostics. It never changes a
   stage or asks for a correction (but under the opt-in
   loop.host_compute_as_error, below, Host-only programs, a departure from
-  OQ-041 (a) awaiting the owner's answer to OQ-140), and every later copy
+  OQ-041 (a) the owner took on 2026-12-15, OQ-140 (a)), and every later copy
   of the attempt keeps it. A guard's diagnostics (codes starting with "guard-") never
   enter a correction prompt (prompt_diagnostics). Attempt.guards.host_compute_not_checked
   (task P17.14) says why host_compute is null: generate and each
@@ -317,8 +317,8 @@ The runner checks either kind before any model is asked.
   program (_host_cap_end). A guard that reads False or None changes
   nothing. Asking a correction on the guard's reading departs from OQ-041
   (a) and Design Principle 2 (the model is never told what a guard
-  detects); that departure awaits the owner's answer to OQ-140, and no
-  recipe sets the key before it.
+  detects); the owner took that departure on 2026-12-15 (OQ-140, option
+  (a)).
 
   Missing-file follow-ups (task P17.80; plans/runs/2026-11-30-improvement-plan.md,
   step 2). The bool opt-in loop.missing_file_followup, off when absent and

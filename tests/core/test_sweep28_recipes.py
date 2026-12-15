@@ -9,7 +9,7 @@ What they fix for projects/lassi-demo/sweep28/gpt-oss-120b/, one directory so th
   true on the target language's ttsim executor.
 - Each p2sk1allex rung is sweep28's p2sk1all rung of its half plus one examples section: the worked-example
   pack for its half, carried by the generate and correct prompts.
-- host_compute_as_error stays unset until the owner answers OQ-140, and no recipe binds a final executor.
+- host_compute_as_error stays unset in sweep28 (sweep29 sets it, OQ-140 (a)), and no recipe binds a final executor.
 - The worked-example packs carry no tt-par item, development or held-out (Agent Rule 5).
 - The headers name ttsim as a simulator, name the owner's window of 2026-12-15, and every line fits 120
   characters.
@@ -105,7 +105,7 @@ def test_no_recipe_sets_host_compute_as_error_or_binds_a_final_executor() -> Non
     assert len(paths) == 6
     for path in paths:
         recipe = load_recipe(path)
-        assert "host_compute_as_error" not in recipe.data.get("loop", {}), f"{path.name} waits on OQ-140"
+        assert "host_compute_as_error" not in recipe.data.get("loop", {}), f"{path.name}: sweep29 sets it"
         assert final_executor_binding(recipe.bindings) is None, path.name
 
 
