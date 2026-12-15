@@ -1,0 +1,50 @@
+2026-12-15T01:53:49-0800 sweep 20261215-0153: deadline 05:30:00, 12971 s left, output /mnt/nvme10/shrec-shared/lassi/lassi-runs/rngd-sweep/20261215-0153
+2026-12-15T01:53:49-0800 START gpt-oss-120b: furiosa-ai/gpt-oss-120b@v2026.4 on npu:0,npu:1,npu:2,npu:3 (parser -)
+2026-12-15T01:55:34-0800 READY gpt-oss-120b: running 6 recipes side by side for at most 12266 s
+2026-12-15T03:03:25-0800 gpt-oss-120b run 3661335 ended rc=0
+2026-12-15T03:03:25-0800 gpt-oss-120b run 3661336 ended rc=0
+2026-12-15T03:03:25-0800 gpt-oss-120b run 3661338 ended rc=0
+2026-12-15T03:08:24-0800 gpt-oss-120b run 3661339 ended rc=0
+2026-12-15T03:15:16-0800 gpt-oss-120b run 3661340 ended rc=0
+2026-12-15T03:15:16-0800 gpt-oss-120b run 3661341 ended rc=0
+gpt-oss-120b--p2sk1allex-host	cpp-tt/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-host	cpp-tt/pad_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-host	cpp-tt/vecadd_multi_core/run01	S5	1.0	7	-	8
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/pad_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/vecadd_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/pad_multi_core/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/vecadd_multi_core/run01	S5	1.0	3	-	4
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/pad_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/pad_multi_core/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/pad_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+2026-12-15T03:15:24-0800 server 3568951 exited
+2026-12-15T03:15:24-0800 DONE gpt-oss-120b; free cards now 8; 8076 s left
+2026-12-15T03:15:24-0800 summary:
+slug	trial	stage	alignment	corrections	end	attempts
+gpt-oss-120b--p2sk1allex-host	cpp-tt/matmul_multicore_reuse/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-host	cpp-tt/pad_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-host	cpp-tt/vecadd_multi_core/run01	S5	1.0	7	-	8
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/pad_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1allex-kh	cpp-ttkh/vecadd_multi_core/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/pad_multi_core/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1all-host	cpp-tt/vecadd_multi_core/run01	S5	1.0	3	-	4
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/pad_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1all-kh	cpp-ttkh/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/matmul_multicore_reuse/run01	S4	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/pad_multi_core/run01	S5	0.0	8	correction-cap	9
+gpt-oss-120b--p2sk1-host	cpp-tt/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/matmul_multicore_reuse/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/pad_multi_core/run01	S1	None	8	correction-cap	9
+gpt-oss-120b--p2sk1-kh	cpp-ttkh/vecadd_multi_core/run01	S1	None	8	correction-cap	9
+2026-12-15T03:15:24-0800 sweep ended

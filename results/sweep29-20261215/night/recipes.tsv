@@ -1,0 +1,7 @@
+sweep	slug	recipe	selected	recipe_hash	model_id	needs	path
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1-host	yes	0e9d5b834976355dd6ef5098ee0d4f826e924fc71d77cfaf35180c2579301a67	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-full	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1-host.yaml
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1-kh	yes	f96cfa99329a88318b0b1ace7c633f03a0983cf234dd199c57573977b19a1901	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-kh	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1-kh.yaml
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1all-host	yes	040ee62442a5aed6fdea066bd862ddc5125e3c48b66366edabd9dd5c25a3f6a0	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-full	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1all-host.yaml
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1all-kh	yes	d159b4c9d820d97d831e6b65606f13954b7db8d3f36c9b193288e98845b8a3da	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-kh	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1all-kh.yaml
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1allex-host	yes	a0a001a7e1a50f1126ad4d21b4440f51ba26f7c4bd15a76ac70143f51d2f046e	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-full,examples:tt-examples-v0	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1allex-host.yaml
+projects/lassi-demo/sweep29	gpt-oss-120b	p2sk1allex-kh	yes	f461e02819d7161ad3b649363023d681040c9e6b5887667ab57a61b5ec2b87d5	furiosa-ai/gpt-oss-120b	context:tt-metalium-5280a9cf-kh,examples:tt-kh-examples-v0	projects/lassi-demo/sweep29/gpt-oss-120b/p2sk1allex-kh.yaml
