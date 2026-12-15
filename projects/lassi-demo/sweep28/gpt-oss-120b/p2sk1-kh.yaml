@@ -1,0 +1,18 @@
+# sweep28 (task P17.74), rung p2sk1-kh for gpt-oss-120b, for the owner's window of 2026-12-15 03:00 to 09:00 EST:
+# sweep27's recipe of the same rung (core-grid templates, host-and-kernels skeleton v1, the declaration lookup in
+# compile corrections) with the model the tt-pairs rungs passed most with (results/window-20261026/summary.md),
+# gpt-oss-120b, at sweep9's settings for it (temperature 0.2, top_p 0.9, reasoning effort medium, a budget of 32768
+# tokens, the reasoning counted in it), on the three development items of tt-par-v0-kh that sweep22 picked, one of
+# each computation. count_cores is on, so a
+# pass records how many cores its program used and a pass on the host CPU or on one core is reported apart. Every
+# attempt builds with the pinned toolchains and runs on ttsim, a simulator; nothing runs on a card. Exploratory;
+# development items only (Agent Rule 5).
+extends: ../../sweep27/gemma4-31b/p2sk1-kh.yaml
+model:
+  id: furiosa-ai/gpt-oss-120b  # served at revision v2026.4 on 4 RNGD cards (plans/runs/suite/models.tsv)
+llm:
+  sampling: {temperature: 0.2, top_p: 0.9, max_tokens: 32768, reasoning_effort: medium}
+bench:
+  items: [vecadd_multi_core, matmul_multicore_reuse, pad_multi_core]
+executor:
+  ttkh: {count_cores: true}  # a structural count from the Watcher rerun, never a time (P17.70)

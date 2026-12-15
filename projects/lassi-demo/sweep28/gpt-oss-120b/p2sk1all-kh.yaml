@@ -1,0 +1,14 @@
+# sweep28 (task P17.74), rung p2sk1all-kh for gpt-oss-120b, for the owner's window of 2026-12-15 03:00 to
+# 09:00 EST: sweep27's recipe of the same rung (every convergence opt-in but host_compute_as_error, which waits on
+# OQ-140) with gpt-oss-120b at sweep9's settings for it (temperature 0.2, top_p 0.9, reasoning effort medium, a
+# budget of 32768 tokens, the reasoning counted in it), on the three development items of tt-par-v0-kh that sweep22
+# picked, one of each computation, in place of the feedback rung's five. count_cores stays on, as the spread
+# correction needs it. Every attempt builds with the pinned toolchains and runs on ttsim, a simulator; nothing runs
+# on a card. Exploratory; development items only (Agent Rule 5).
+extends: ../../sweep27/gemma4-31b/p2sk1all-kh.yaml
+model:
+  id: furiosa-ai/gpt-oss-120b  # served at revision v2026.4 on 4 RNGD cards (plans/runs/suite/models.tsv)
+llm:
+  sampling: {temperature: 0.2, top_p: 0.9, max_tokens: 32768, reasoning_effort: medium}
+bench:
+  items: [vecadd_multi_core, matmul_multicore_reuse, pad_multi_core]

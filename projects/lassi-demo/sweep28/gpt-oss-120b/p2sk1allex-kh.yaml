@@ -1,0 +1,10 @@
+# sweep28 (task P17.74), rung p2sk1allex-kh for gpt-oss-120b, for the owner's window of 2026-12-15 03:00 to
+# 09:00 EST: this sweep's p2sk1all-kh with the worked examples of tt-kh-examples-v0 (tt-metal's hello-world compute
+# and data movement examples, add_2_integers_in_riscv, and shard_data_rm, each a host program with its kernels at the
+# pin) at generation and in each correction, as the tt-pairs rungs that passed carried them. The pack holds no tt-par
+# item: each example directory is in the include list of assets/train/tt-train-v0/dataset.yaml, and
+# tests/core/test_sweep28_recipes.py checks that no directory names a tt-par-v0 item. Every attempt builds with the
+# pinned toolchains and runs on ttsim, a simulator; nothing runs on a card. Exploratory; development items only
+# (Agent Rule 5).
+extends: p2sk1all-kh.yaml
+examples: {pack: tt-kh-examples-v0, max_chars: 32000, prompts: [generate, correct]}  # tools/build_tt_examples.py
