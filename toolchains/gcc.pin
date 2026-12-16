@@ -17,4 +17,8 @@ FLAGS="-O3 -fopenmp"
 # rx 20261213-234544-exec-9c86; the same upstream 12.3.0), and /usr/bin/g++-12 --version printed
 # "g++-12 (Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0" in rx 20261213-234534-exec-32bd; the owner chose on
 # 2026-12-14 to move the pin to it (OQ-144; bible Decision Log).
-EXPECT_VERSION="(Ubuntu 12.3.0-1ubuntu1~22.04.4) 12.3.0"
+# The host upgraded the package again, to 12.3.0-1ubuntu1~22.04.5, on 2026-12-15 06:30 host time (apt's
+# history.log and the new banner "g++-12 (Ubuntu 12.3.0-1ubuntu1~22.04.5) 12.3.0", both read in
+# rx 20261216-010311-exec-d913; the same upstream 12.3.0); the owner chose on 2026-12-16 to move the pin to it
+# (OQ-148; bible Decision Log).
+EXPECT_VERSION="(Ubuntu 12.3.0-1ubuntu1~22.04.5) 12.3.0"

@@ -471,7 +471,8 @@ def test_the_capture_ran_from_a_clean_commit_on_the_build_host_with_the_pinned_g
     assert record["executable"] == pin["EXECUTABLE"]
     assert record["version_exit_status"] == 0
     # The capture ran under the pin's banner before the host's package moved to ~22.04.4 and the pin with it
-    # (2026-12-14, OQ-144); the upstream version, which the diagnostics' wording follows, is the same 12.3.0.
+    # (2026-12-14, OQ-144), then to ~22.04.5 (2026-12-16, OQ-148); the upstream version, which the diagnostics'
+    # wording follows, is the same 12.3.0.
     assert CAPTURE_BANNER in "\n".join(record["version"])
     assert f") {pin['VERSION']}" in CAPTURE_BANNER and f") {pin['VERSION']}" in pin["EXPECT_VERSION"]
     assert record["locale"] == {"LANG": "C", "LC_ALL": "C"}
