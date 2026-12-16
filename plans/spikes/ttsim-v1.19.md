@@ -48,10 +48,15 @@ Lines that bear on the executor or on the gaps tt-par met (each quoted from the 
   features ttsim does not plan to implement, from UnimplementedFunctionality to UnsupportedFunctionality; of behavior
   not yet characterized, from UndefinedBehavior and AssertionFailure to UnsupportedFunctionality; of deterministic
   behavior ttsim does not model, from UndefinedBehavior, UnimplementedFunctionality, and UntestedFunctionality to
-  UnsupportedFunctionality. Each of those target classes is a gap to the executor, so a construct that v1.3.4
-  reported as undefined behavior can be a gap on v1.19.0, and the reverse holds for v1.18.0's reclassification of
-  Src format codes 12 and 13 on Wormhole from UndefinedBehavior to UnsupportedFunctionality. Gap counts on the two
-  versions are therefore not like for like; a report names the version of every run.
+  UnsupportedFunctionality; v1.18.0 moved Src format codes 12 and 13 on Wormhole the same way, from
+  UndefinedBehavior to UnsupportedFunctionality. Each of those target classes is a gap to the executor, so a
+  construct that v1.3.4 reported as undefined behavior can be a gap on v1.19.0. The other way, v1.15.1
+  "Reclassified refusals of misaligned or off-grid NOC requests, writes to read-only debug registers, and accesses
+  to unmapped windows as UndefinedBehavior on WH/BH", so a NOC request v1.3.4 refused as a gap (coord_to_tile's
+  UnimplementedFunctionality among them, if it is off-grid) can be undefined behavior on v1.19.0, fed back as a
+  failed run; loop.coord_gap_as_error matches only the v1.3.4 line and may never fire there. v1.17.1 "Removed
+  UntestedFunctionality error category". Gap counts on the two versions are therefore not like for like; a report
+  names the version of every run.
 - v1.17.0 lists vector-math speedups (MVMUL, GAPOOL, ELWADD/SUB/MUL; UNPACR). Simulator wall time is never
   performance (Agent Rule 2); any change in a run's wall time is reported, if at all, as simulator wall time.
 
@@ -59,6 +64,7 @@ Lines that bear on the executor or on the gaps tt-par met (each quoted from the 
 
 - Whether v1.19.0 runs with the pinned tt-metal 5280a9cf and its UMD at all (the library interface and the soc
   descriptor UMD reads), and whether each tt-par reference still matches its C++ program on it: the reference runs
-  in the owner's window of 2026-12-16 answer both.
-- The C library version v1.19.0 needs (v1.3.4 needs GLIBC_2.14 at most; alpha01 has 2.35): read from the installed
-  library with objdump in the same job.
+  answer both. In the owner's window of 2026-12-16 they refused at start on the gcc pin (rx job
+  20261216-010222-ttsim1190-2d35), so both stay open for the next window.
+- Answered in that job: toolchains/ttsim.sh installed v1.19.0 with the pinned sha256, and objdump reads GLIBC_2.33 as
+  the highest C library version it needs (v1.3.4 needs GLIBC_2.14 at most; alpha01 has 2.35).

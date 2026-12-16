@@ -4,7 +4,7 @@
 # the compute grid with split_work_to_cores, and its reader, compute, and writer kernels copy each core's tiles to the
 # output. This script compiles the host program with plans/runs/night/skeleton_build.sh, puts the three kernels at the
 # paths its CreateKernel calls name, writes a bf16 input of N tiles for each N given (default 1 and 200: one tile, and
-# more tiles than the grid has cores, so some cores take one tile more than others), runs the program on ttsim v1.3.4
+# more tiles than the grid has cores, so some cores take one tile more than others), runs the program on ttsim (its pin)
 # with the ttsim executor's environment (TMPDIR and TT_METAL_THREADCOUNT as plans/spikes/ttsim-cores/run.sh sets
 # them), plain and with the Watcher, and prints whether the output equals the input and, from the Watcher's last
 # complete dump, how many worker cores ran a kernel (plans/spikes/ttsim-cores.md). The skeleton is tracked code, not a

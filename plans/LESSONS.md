@@ -158,3 +158,10 @@ What slowed work down, and the practice that avoids it next time. Read this befo
   an idle session; VS Code runs there as a Flatpak). Before the owner leaves, confirm the machine will not suspend,
   and have the window's first job start with its own deadline as soon as the window opens, so the host work does
   not depend on the session waking.
+- A question to the owner that the session waits on can outlast a window. On 2026-12-16 two questions asked at 04:03
+  EST, when alpha01 turned out to have no RNGD card and a newer g++-12 than the gcc pin, were answered at 15:43 EST,
+  after the window closed at 10:00, so its remaining six hours went unused (plans/runs/2026-12-16-window.md). In a
+  window, start every approved step that does not depend on the answer before asking, put the question in the
+  owner queue as well, and give it the window's end as its deadline. A batch's read-only checks can also include the
+  host's package upgrades since the last run (apt's history.log) beside `furiosa-smi status`, and the owner can be
+  asked to let them run some minutes before the window, so a pin refusal or a missing card is known when it opens.

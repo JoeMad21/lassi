@@ -18,8 +18,9 @@ output (Agent Rule 6 binds model-generated code). Nothing resets, flashes, or re
 
 The record, <runs root>/tt-silicon/<stamp>-<item>-<device>/record.json, holds the commit and its clean state, the
 toolchain pins, the device (card N's type, serial, and firmware from sysfs, and the tenstorrent driver's version, or
-ttsim v1.3.4 on tt-metal 5280a9cf), the date, both runs' exit status and hang, and the oracle's statistics. A wall
-time is never performance (Agent Rule 2 for the simulator; one run on silicon is a smoke check, not a timing).
+ttsim at its pinned version on tt-metal 5280a9cf), the date, both runs' exit status and hang, and the oracle's
+statistics. A wall time is never performance (Agent Rule 2 for the simulator; one run on silicon is a smoke check,
+not a timing).
 """
 
 from __future__ import annotations
@@ -119,7 +120,7 @@ def provenance(target: str, facts: dict[str, str]) -> dict:
                                 text=True).stdout.strip())
     pins = {name: pins_module.read_pin(name).get("COMMIT") or pins_module.read_pin(name).get("VERSION", "")
             for name in ("tt-metal", "ttsim", "gcc")}
-    device = ("ttsim v1.3.4 on tt-metal 5280a9cf (simulator)" if target == "ttsim"
+    device = (f"ttsim {pins['ttsim']} on tt-metal {pins['tt-metal'][:8]} (simulator)" if target == "ttsim"
               else f"Tenstorrent Wormhole {facts.get('tt_card_type', '?')} card {target}")
     return {"commit": commit, "dirty": dirty, "pins": pins, "device": device, "card": facts,
             "date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
