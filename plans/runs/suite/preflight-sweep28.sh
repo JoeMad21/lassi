@@ -4,12 +4,12 @@
 # two context packs and the two worked-example packs sweep28's recipes name as run-suite.sh builds them, checks that
 # each rebuilt manifest equals the tracked one, runs the runner's stage checks (runner._settings, then
 # runner._check_stages) on every sweep28 recipe and, since the owner's answer to OQ-140, every sweep29 recipe,
-# then the built half of the held-out leak test
-# (tests/bench/test_tt_par_heldout.py) and the same three-line check over the built example fragments, which that
-# test does not read (they are gitignored): any run a held-out tt-par file shares with them fails the preflight, and
-# the runs the development items share are printed for the record. No model is called and nothing runs on a device
-# or on ttsim. It writes the packs' generated files and their manifests in the checkout, the tt-pairs-v0-kh sources
-# under $LASSI_SCRATCH/bench, and uv's and pytest's caches.
+# and, for the owner's window of 2026-12-16 (OQ-146), every sweep30 recipe, then the built half of the held-out
+# leak test (tests/bench/test_tt_par_heldout.py) and the same three-line check over the built example fragments,
+# which that test does not read (they are gitignored): any run a held-out tt-par file shares with them fails the
+# preflight, and the runs the development items share are printed for the record. No model is called and nothing
+# runs on a device or on ttsim. It writes the packs' generated files and their manifests in the checkout, the
+# tt-pairs-v0-kh sources under $LASSI_SCRATCH/bench, and uv's and pytest's caches.
 set -euo pipefail
 if ! prlimit --pid $$ --core=1:1 \
   || ! python3 -I -c 'import resource, sys; sys.exit(resource.getrlimit(resource.RLIMIT_CORE) != (1, 1))'; then
@@ -39,10 +39,11 @@ from lassi.core.registry import DEFAULT_REGISTRY
 
 paths = sorted(Path("projects/lassi-demo/sweep28").rglob("*.yaml"))
 paths += sorted(Path("projects/lassi-demo/sweep29").rglob("*.yaml"))
+paths += sorted(Path("projects/lassi-demo/sweep30").rglob("*.yaml"))
 for path in paths:
     recipe = load_recipe(path)
     runner._check_stages(recipe, DEFAULT_REGISTRY, runner._settings(recipe))
-print(f"the runner's stage checks passed for {len(paths)} sweep28 and sweep29 recipes")
+print(f"the runner's stage checks passed for {len(paths)} sweep28, sweep29, and sweep30 recipes")
 EOF
 uv run pytest -q -m remote tests/bench/test_tt_par_heldout.py -k built
 uv run python - <<'EOF'

@@ -1,0 +1,12 @@
+# sweep30 (task P17.74), rung p2sk1allex-kh for gpt-oss-120b, for the owner's window of 2026-12-16 04:00 to 10:00 EST
+# (OQ-146): sweep29's recipe of the same rung (the p2sk1all and p2sk1allex rungs, host and kh, together produced
+# every pass the guard cleared in sweep28 and sweep29; p2sk1allex-kh passed in neither), with loop.coord_gap_as_error
+# on (task P17.41: a ttsim coord_to_tile gap is read as the kernel's addressing error and corrected, not reported as
+# a gap), on all five of tt-par-v0's development items, two trials each. Every attempt builds with the pinned
+# toolchains and runs on ttsim, a simulator; nothing runs on a card. Exploratory; development items only (Agent
+# Rule 5).
+extends: ../../sweep29/gpt-oss-120b/p2sk1allex-kh.yaml
+loop: {coord_gap_as_error: true}
+bench:
+  items: [vecadd_multi_core, vecadd_sharding, pad_multi_core, matmul_multicore_reuse, matmul_multicore_reuse_mcast]
+trials: {n: 2}
